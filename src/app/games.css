@@ -1,0 +1,3 @@
+.game-choice{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:22px}
+.game-choice a{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);padding:8px 14px;border-radius:100px;color:var(--muted);background:white;font-size:.9rem;font-weight:650}
+.game-choice a.active{color:white;background:#204d48;border-color:#204d48}
