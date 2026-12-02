@@ -41,6 +41,101 @@ test('全量迁移、社区交易、权限与纠错', async t => {
   }
   await db.query("insert into private.member_roles(user_id,role) values ($1,'admin')",[admin])
 
+  await t.test('五子棋保留棋局、限制落子权限并原子结算胜负与连胜', async () => {
+    const state = () => scalar('public.gomoku_state()')
+    const start = () => scalar('public.gomoku_start()')
+    const move = (id, ply, cell) => scalar('public.gomoku_move($1,$2,$3)', [id, ply, cell])
+    const rankings = () => scalar('public.gomoku_rankings()')
+    const blank = () => Array(225).fill(0)
+    const reject = async (action, error) => {
+      await db.exec('savepoint expected_error')
+      await assert.rejects(action(), error)
+      await db.exec('rollback to savepoint expected_error')
+      await db.exec('release savepoint expected_error')
+    }
+    const seedBoard = async (id, board) => {
+      await login('postgres')
+      await db.query('update private.gomoku_players set board=$2, ply=$3 where game_id=$1', [
+        id, board, board.filter(Boolean).length,
+      ])
+      await login('authenticated', user)
+    }
+
+    await db.exec('begin')
+    try {
+      await login('anon')
+      assert.deepEqual(await rankings(), [])
+      await reject(start, /permission denied/)
+      await reject(state, /permission denied/)
+      await reject(() => move(randomUUID(), 0, 112), /permission denied/)
+
+      await login('authenticated', user)
+      assert.deepEqual(await state(), { id: null, board: blank(), status: 'idle', streak: 0, best: 0 })
+      const first = await start()
+      assert.deepEqual(await start(), first)
+      const opening = await move(first.id, 0, 112)
+      assert.equal(opening.board[112], 1)
+      assert.equal(opening.board.filter(cell => cell === 2).length, 1)
+      assert.deepEqual(await move(first.id, 0, 113), opening)
+      await reject(() => move(first.id, 2, 112), /空位/)
+      assert.deepEqual(await state(), opening)
+      await reject(() => db.query('select * from private.gomoku_players'), /permission denied/)
+
+      await login('authenticated', second)
+      assert.equal((await move(first.id, 2, 113)).status, 'idle')
+      assert.deepEqual(await rankings(), [])
+      await login('authenticated', user)
+
+      // Black must win along the same row and receive exactly one ledger entry.
+      const winBoard = blank()
+      for (const cell of [0, 1, 2, 3]) winBoard[cell] = 1
+      for (const cell of [15, 18, 21, 24]) winBoard[cell] = 2
+      await seedBoard(first.id, winBoard)
+      const win = await move(first.id, 8, 4)
+      assert.deepEqual([win.status, win.streak, win.best], ['win', 1, 1])
+      assert.deepEqual(await move(first.id, 8, 4), win)
+      assert.equal((await scalar('public.my_points_summary()')).game, 5)
+      const reward = (await scalar("public.my_points_history(null, 'game')")).rows
+      assert.deepEqual(reward.map(({amount, reason}) => [amount, reason]), [[5, '五子棋胜利']])
+      assert.equal((await rankings())[0].best, 1)
+
+      const next = await start()
+      assert.notEqual(next.id, first.id)
+      assert.equal(next.streak, 1)
+      assert.deepEqual(await move(first.id, 8, 4), next)
+      await seedBoard(next.id, winBoard)
+      const twoWins = await move(next.id, 8, 4)
+      assert.deepEqual([twoWins.status, twoWins.streak, twoWins.best], ['win', 2, 2])
+
+      const lossGame = await start()
+      const lossBoard = winBoard.map(cell => cell === 0 ? 0 : 3 - cell)
+      await seedBoard(lossGame.id, lossBoard)
+      const loss = await move(lossGame.id, 8, 112)
+      assert.equal(loss.board[4], 2)
+      assert.deepEqual([loss.status, loss.streak, loss.best], ['loss', 0, 2])
+
+      const another = await start()
+      await seedBoard(another.id, winBoard)
+      await move(another.id, 8, 4)
+      const drawGame = await start()
+      const drawBoard = Array.from({ length: 225 }, (_, cell) =>
+        (Math.floor(cell / 15) + Math.floor((cell % 15) / 2)) % 2 + 1)
+      drawBoard[0] = 0
+      await seedBoard(drawGame.id, drawBoard)
+      const draw = await move(drawGame.id, 224, 0)
+      assert.deepEqual([draw.status, draw.streak, draw.best], ['draw', 0, 2])
+      assert.equal((await scalar('public.my_points_summary()')).game, 15)
+
+      await login('anon')
+      const [entry] = await rankings()
+      assert.deepEqual(Object.keys(entry).sort(), ['best', 'nickname', 'short_id'])
+      assert.equal(entry.best, 2)
+    } finally {
+      await db.exec('rollback')
+      await login('postgres')
+    }
+  })
+
   await t.test('四个榜单按上海自然周期统计，并列与翻页使用同一周期', async () => {
     await db.exec('begin')
     try {

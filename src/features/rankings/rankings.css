@@ -47,6 +47,10 @@
   padding: .3rem;
 }
 
+.rankings-board-switch {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .rankings-switch button {
   min-height: 44px;
   border: 0;

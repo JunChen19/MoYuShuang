@@ -6,6 +6,7 @@ import Chat from '../features/chat/ChatPage'
 import Stories from '../features/stories/StoriesPage'
 import Rankings from '../features/rankings/RankingsPage'
 
+const Gomoku = lazy(() => import('../features/gomoku/GomokuPage'))
 const Login = lazy(() => import('../features/identity/LoginPage'))
 const Profile = lazy(() => import('../features/profile/ProfilePage'))
 const Game = lazy(() => import('../features/game-time/GamePage'))
@@ -19,6 +20,7 @@ export function App() {
         <Route path="chat" element={<Chat />} />
         <Route path="stories/*" element={<Stories />} />
         <Route path="rankings" element={<Rankings />} />
+        <Route path="games" element={<Gomoku />} />
         <Route path="game-time" element={<Game />} />
         <Route path="profile" element={<Profile />} />
         <Route path="login" element={<Login />} />
