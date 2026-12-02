@@ -52,6 +52,7 @@
 | 2 | [吃瓜分享与点赞](features/stories.md) | 写小作文、阅读和点赞、取消、删除/下架的计分联动 |
 | 2 | [打卡签到](features/check-in.md) | 时间窗、并发抢位、重复请求、签到回执 |
 | 2 | [游戏时长申报](features/game-time.md) | 私有上传、分钟换算、修订、核验决定与积分 |
+| 2 | [五子棋](features/gomoku.md) | 游客练习、账号棋局、胜局奖励及连胜榜 |
 | 3 | [游戏自动审核](features/auto-review.md) | 整点批次、识图匹配、人工兜底及任务审计 |
 | 3 | [个人专区](features/profile.md) | 改名、个人积分来源、按日历史与申报状态 |
 | 3 | [管理看台](features/admin.md) | 站务指标、队列、举报处置、审核操作及审计 |

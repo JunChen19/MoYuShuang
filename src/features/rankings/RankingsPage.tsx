@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Avatar, useAvatarVersions } from '../../app/Avatar'
 import { useViewer } from '../../app/viewer'
 import { rpc, shanghaiDay } from '../../lib/api'
@@ -20,20 +20,31 @@ const periods = {
   all: '总榜',
 } as const
 
-type Board = keyof typeof boards
+type PointsBoard = keyof typeof boards
+type Board = PointsBoard | 'gomoku'
+const boardLabels: Record<Board, string> = {
+  total: boards.total.title,
+  checkin: boards.checkin.title,
+  story: boards.story.title,
+  game: boards.game.title,
+  gomoku: '五子棋',
+}
+const boardKeys = Object.keys(boardLabels) as Board[]
+
 type Period = keyof typeof periods
 type RankingCursor = {
   sort_key: number
   short_id: string
   day: string | null
-  board: Board
+  board: PointsBoard
   period: Period
   start_day: string | null
 }
-type RankingRow = {
+type PublicPlayer = { nickname: string; short_id: string }
+type GomokuRankingRow = PublicPlayer & { best: number }
+type RankingListRow = PublicPlayer & { rank: number; points: number; details?: string }
+type RankingRow = PublicPlayer & {
   rank: number
-  nickname: string
-  short_id: string
   points: number
   checkin: number
   story: number
@@ -60,7 +71,7 @@ const shanghaiTime = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 })
 
-function rankingDetails(board: Board, row: RankingRow, period: Period) {
+function rankingDetails(board: PointsBoard, row: RankingRow, period: Period) {
   switch (board) {
     case 'total': return `签到 ${row.checkin} · 吃瓜 ${row.story} · 游戏 ${row.game}`
     case 'checkin': return period === 'day'
@@ -71,14 +82,14 @@ function rankingDetails(board: Board, row: RankingRow, period: Period) {
   }
 }
 
-function RankingList({ board, rows, period }: { board: Board; rows: RankingRow[]; period: Period }) {
+function RankingList({ rows, metric }: { rows: RankingListRow[]; metric: string }) {
   const avatarVersions = useAvatarVersions(rows.map(row => row.short_id))
   if (!rows.length) return <p className="rankings-empty muted">还无人入榜</p>
 
   return (
     <>
       <div className="rankings-list-header muted">
-        <span>名次 / 昵称</span><span>小鱼干</span>
+        <span>名次 / 昵称</span><span>{metric}</span>
       </div>
       <ol className="rankings-list">
         {rows.map(row => (
@@ -90,7 +101,7 @@ function RankingList({ board, rows, period }: { board: Board; rows: RankingRow[]
               <Avatar nickname={row.nickname} shortId={row.short_id} version={avatarVersions[row.short_id]} />
               <div>
                 <div><strong>{row.nickname}</strong> <span className="muted">#{row.short_id}</span></div>
-                <small className="muted">{rankingDetails(board, row, period)}</small>
+                {row.details && <small className="muted">{row.details}</small>}
               </div>
             </div>
             <strong className="rankings-points">{row.points}</strong>
@@ -101,7 +112,41 @@ function RankingList({ board, rows, period }: { board: Board; rows: RankingRow[]
   )
 }
 
-function readRankings(board: Board, period: Period, day: string | null, cursor: RankingCursor | null, limit: number) {
+function PointsRankingList({ board, rows, period }: { board: PointsBoard; rows: RankingRow[]; period: Period }) {
+  return <RankingList metric="小鱼干" rows={rows.map(row => ({
+    ...row, details: rankingDetails(board, row, period),
+  }))} />
+}
+
+function GomokuRanking() {
+  const query = useQuery({
+    queryKey: ['rankings', 'gomoku'],
+    queryFn: () => rpc<GomokuRankingRow[]>('gomoku_rankings'),
+    select: players => {
+      const ordered = [...players].sort((a, b) => b.best - a.best || a.short_id.localeCompare(b.short_id))
+      let rank = 0
+      return ordered.map((player, index) => {
+        if (index === 0 || player.best !== ordered[index - 1].best) rank = index + 1
+        return { ...player, rank, points: player.best }
+      })
+    },
+  })
+
+  return (
+    <section className="panel rankings-panel">
+      <div className="rankings-section-header">
+        <h2>五子棋历史最高连胜榜</h2>
+      </div>
+      {query.isPending && <p className="muted" role="status">正在加载榜单…</p>}
+      {query.isError && (
+        <p className="notice" role="alert">榜单加载失败。 <button onClick={() => void query.refetch()}>重试</button></p>
+      )}
+      {query.data && <RankingList metric="最高连胜（局）" rows={query.data} />}
+    </section>
+  )
+}
+
+function readRankings(board: PointsBoard, period: Period, day: string | null, cursor: RankingCursor | null, limit: number) {
   return rpc<RankingResult>('get_rankings', {
     p_board: board, p_period: period, p_day: day, p_cursor: cursor, p_limit: limit,
   })
@@ -123,7 +168,7 @@ export function HomeRanking() {
       {query.isError && (
         <p className="notice" role="alert">榜单加载失败。 <button onClick={() => void query.refetch()}>重试</button></p>
       )}
-      {query.data && <RankingList board="total" rows={query.data.rows} period="all" />}
+      {query.data && <PointsRankingList board="total" rows={query.data.rows} period="all" />}
     </section>
   )
 }
@@ -131,7 +176,10 @@ export function HomeRanking() {
 export default function RankingsPage() {
   const today = shanghaiDay()
   const { user } = useViewer()
-  const [board, setBoard] = useState<Board>('total')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedBoard = searchParams.get('board')
+  const board = boardKeys.find(key => key === requestedBoard) ?? 'total'
+  const pointsBoard = board === 'gomoku' ? 'total' : board
   const [period, setPeriod] = useState<Period>('all')
   const [day, setDay] = useState<string | null>(null)
   const [selection, setSelection] = useState(0)
@@ -139,7 +187,8 @@ export default function RankingsPage() {
   const dateLabel = period === 'week' ? '周内日期' : period === 'month' ? '月内日期' : '日期'
   const query = useInfiniteQuery({
     queryKey: ['rankings', board, period, rankingDay, user?.id ?? null, selection],
-    queryFn: ({ pageParam }) => readRankings(board, period, rankingDay, pageParam, 20),
+    queryFn: ({ pageParam }) => readRankings(pointsBoard, period, rankingDay, pageParam, 20),
+    enabled: board !== 'gomoku',
     initialPageParam: null as RankingCursor | null,
     getNextPageParam: last => last.next_cursor ?? undefined,
   })
@@ -156,83 +205,90 @@ export default function RankingsPage() {
         <h1 className="page-title">排行榜</h1>
       </div>
 
-      <div className="rankings-switch" role="group" aria-label="榜单类型">
-        {(Object.keys(boards) as Board[]).map(key => (
+      <div className="rankings-switch rankings-board-switch" role="group" aria-label="榜单类型">
+        {boardKeys.map(key => (
           <button key={key} type="button" aria-pressed={board === key} onClick={() => {
             if (key === board) return
-            setBoard(key)
+            const params = new URLSearchParams(searchParams)
+            if (key === 'total') params.delete('board')
+            else params.set('board', key)
+            setSearchParams(params)
             setSelection(value => value + 1)
           }}>
-            {boards[key].title}
+            {boardLabels[key]}
           </button>
         ))}
       </div>
 
-      <div className="rankings-filters">
-        <div className="rankings-switch" role="group" aria-label="统计周期">
-          {(Object.keys(periods) as Period[]).map(key => (
-            <button key={key} type="button" aria-pressed={period === key} onClick={() => {
-              if (key === period) return
-              setPeriod(key)
-              setSelection(value => value + 1)
-            }}>
-              {periods[key]}
-            </button>
-          ))}
-        </div>
-        {period !== 'all' && (
-          <label className="rankings-date">
-            <span>{dateLabel}</span>
-            <input
-              type="date" value={day ?? first?.day ?? today} max={today}
-              onChange={event => {
-                setDay(event.target.value || null)
-                setSelection(value => value + 1)
-              }}
-            />
-          </label>
-        )}
-      </div>
-
-      {user && first && (
-        <section className="rankings-my" aria-label="我的位置">
-          <h2>{board === 'total' && period === 'all' ? '我的历史累计' : '我的位置'}</h2>
-          {mine ? (
-            <>
-              <div className="rankings-my-values">
-                <strong>第 {mine.rank} 名</strong>
-                <strong>{mine.points} 个小鱼干</strong>
-              </div>
-              <p>{rankingDetails(board, mine, period)}</p>
-            </>
-          ) : (
-            <div className="rankings-my-values">
-              <strong>尚未上榜</strong>
-              <Link to={boards[board].entry}>{boards[board].action}</Link>
+      {board === 'gomoku' ? <GomokuRanking /> : (
+        <>
+          <div className="rankings-filters">
+            <div className="rankings-switch" role="group" aria-label="统计周期">
+              {(Object.keys(periods) as Period[]).map(key => (
+                <button key={key} type="button" aria-pressed={period === key} onClick={() => {
+                  if (key === period) return
+                  setPeriod(key)
+                  setSelection(value => value + 1)
+                }}>
+                  {periods[key]}
+                </button>
+              ))}
             </div>
-          )}
-        </section>
-      )}
-
-      <section className="panel rankings-panel">
-        <div className="rankings-section-header">
-          <h2>{boards[board].title}{periods[period]}</h2>
-          {dateRange && <small className="muted">{dateRange}</small>}
-        </div>
-        {query.isPending && <p className="muted" role="status">正在加载榜单…</p>}
-        {query.isError && !query.isFetchNextPageError && (
-          <p className="notice" role="alert">榜单加载失败。 <button onClick={() => void query.refetch()}>重试</button></p>
-        )}
-        {first && <RankingList board={board} rows={rows} period={period} />}
-        {query.hasNextPage && (
-          <div className="rankings-more">
-            {query.isFetchNextPageError && <span role="alert">加载下一页失败。</span>}
-            <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-              {query.isFetchingNextPage ? '加载中…' : query.isFetchNextPageError ? '重试' : '加载更多'}
-            </button>
+            {period !== 'all' && (
+              <label className="rankings-date">
+                <span>{dateLabel}</span>
+                <input
+                  type="date" value={day ?? first?.day ?? today} max={today}
+                  onChange={event => {
+                    setDay(event.target.value || null)
+                    setSelection(value => value + 1)
+                  }}
+                />
+              </label>
+            )}
           </div>
-        )}
-      </section>
+
+          {user && first && (
+            <section className="rankings-my" aria-label="我的位置">
+              <h2>{board === 'total' && period === 'all' ? '我的历史累计' : '我的位置'}</h2>
+              {mine ? (
+                <>
+                  <div className="rankings-my-values">
+                    <strong>第 {mine.rank} 名</strong>
+                    <strong>{mine.points} 个小鱼干</strong>
+                  </div>
+                  <p>{rankingDetails(board, mine, period)}</p>
+                </>
+              ) : (
+                <div className="rankings-my-values">
+                  <strong>尚未上榜</strong>
+                  <Link to={boards[board].entry}>{boards[board].action}</Link>
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="panel rankings-panel">
+            <div className="rankings-section-header">
+              <h2>{boards[board].title}{periods[period]}</h2>
+              {dateRange && <small className="muted">{dateRange}</small>}
+            </div>
+            {query.isPending && <p className="muted" role="status">正在加载榜单…</p>}
+            {query.isError && !query.isFetchNextPageError && (
+              <p className="notice" role="alert">榜单加载失败。 <button onClick={() => void query.refetch()}>重试</button></p>
+            )}
+            {first && <PointsRankingList board={board} rows={rows} period={period} />}
+            {query.hasNextPage && (
+              <div className="rankings-more">
+                {query.isFetchNextPageError && <span role="alert">加载下一页失败。</span>}
+                <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                  {query.isFetchingNextPage ? '加载中…' : query.isFetchNextPageError ? '重试' : '加载更多'}
+                </button>
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </section>
   )
 }

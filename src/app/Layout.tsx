@@ -9,7 +9,8 @@ const pages = [
   { to: '/chat', title: '公屏聊天', guestMobile: '公屏', icon: MessagesSquare },
   { to: '/stories', title: '吃瓜广场', mobile: '吃瓜', icon: Newspaper },
   { to: '/rankings', title: '排行榜', mobile: '榜单', icon: BarChart3 },
-  { to: '/game-time', title: '游戏时长', member: true, icon: Gamepad2 },
+  { to: '/games', title: '小游戏', mobile: '游戏', icon: Gamepad2 },
+  { to: '/game-time', title: '游戏时长', member: true, icon: CalendarClock },
   { to: '/profile', title: '个人专区', mobile: '我的', member: true, icon: CircleUserRound },
 ]
 
