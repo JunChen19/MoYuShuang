@@ -45,12 +45,14 @@ export function useQueuePager() {
   }
 }
 
-export function Pager({ paging, rows, onChange }: { paging: ReturnType<typeof useQueuePager>; rows: QueueRow[]; onChange?: () => void }) {
-  if (!paging.count && rows.length < pageSize) return null
+export function Pager({ paging, rows, onChange, hasNext = rows.length >= pageSize }: {
+  paging: ReturnType<typeof useQueuePager>; rows: QueueRow[]; onChange?: () => void; hasNext?: boolean
+}) {
+  if (!paging.count && !hasNext) return null
   return <div className="staff-pager" aria-label="列表分页">
     <button className="secondary" disabled={!paging.count} onClick={() => { onChange?.(); paging.previous() }}>上一页</button>
     <span>第 {paging.count + 1} 页</span>
-    <button className="secondary" disabled={rows.length < pageSize} onClick={() => { onChange?.(); paging.next(rows[rows.length - 1]) }}>下一页</button>
+    <button className="secondary" disabled={!hasNext} onClick={() => { onChange?.(); paging.next(rows[rows.length - 1]) }}>下一页</button>
   </div>
 }
 

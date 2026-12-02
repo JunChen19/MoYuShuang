@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Flag, MessageCircle, Smile } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { Avatar, useAvatarVersions } from '../../app/Avatar'
 import { useViewer } from '../../app/viewer'
 import { rpc } from '../../lib/api'
 import { loadChatPage, STICKERS, useChatFeed, type Message, type StickerId } from './feed'
@@ -47,15 +48,13 @@ function Sticker({ id }: { id: StickerId }) {
   return <img className="chat-sticker" src={STICKERS[id].src} alt={STICKERS[id].label} />
 }
 
-function Avatar({ message }: { message: Message }) {
-  const mark = Array.from(message.nickname.trim()).at(-1) ?? '鱼'
+function ChatMessage({ message, own, avatarVersion, onReport }: {
+  message: Message; own: boolean; avatarVersion?: string; onReport?: () => void
+}) {
   const color = (message.short_id.charCodeAt(message.short_id.length - 1) || 0) % 3
-  return <span aria-hidden="true" className={`chat-avatar chat-avatar-${color}`}>{mark}</span>
-}
-
-function ChatMessage({ message, own, onReport }: { message: Message; own: boolean; onReport?: () => void }) {
   return <li className={`chat-message${own ? ' chat-own' : ''}`}>
-    <Avatar message={message} />
+    <Avatar className={`chat-avatar chat-avatar-${color}`} nickname={message.nickname}
+      shortId={message.short_id} version={avatarVersion} />
     <div className="chat-message-main">
       <div className="chat-message-head">
         <strong>{message.nickname}</strong>
@@ -121,6 +120,7 @@ function Report({ message, onClose, onDone }: { message: Message; onClose: () =>
 export default function ChatPage() {
   const { user, profile, loading } = useViewer()
   const feed = useChatFeed()
+  const avatarVersions = useAvatarVersions(feed.messages.map(message => message.short_id), 30_000)
   const [draft, setDraft] = useState(readDraft)
   const [picker, setPicker] = useState(false)
   const [sending, setSending] = useState(false)
@@ -222,7 +222,7 @@ export default function ChatPage() {
         {!feed.ready && !feed.error && <p className="chat-empty" role="status">正在加载消息…</p>}
         {feed.ready && !feed.more && !feed.messages.length && <p className="chat-empty">公屏还没有消息</p>}
         <ul className="chat-messages">
-          {feed.messages.map(message => <ChatMessage key={message.id} message={message}
+          {feed.messages.map(message => <ChatMessage key={message.id} message={message} avatarVersion={avatarVersions[message.short_id]}
             own={!!profile && message.short_id === profile.short_id}
             onReport={user && (!profile || message.short_id !== profile.short_id)
               ? () => { setReportId(message.id); setReported('') } : undefined} />)}
@@ -283,6 +283,7 @@ export function ChatPreview() {
     refetchInterval: 8000,
   })
   const messages = preview.data?.messages ?? []
+  const avatarVersions = useAvatarVersions(messages.map(message => message.short_id), 30_000)
   return <section className="panel chat-preview" aria-label="公屏预览">
     <div className="chat-preview-head">
       <h2><MessageCircle size={20} />公屏聊天</h2>
@@ -292,7 +293,8 @@ export function ChatPreview() {
     {preview.isError && <p className="muted" role="status">公屏暂时无法加载</p>}
     {!preview.isError && preview.data && !messages.length && <p className="muted">公屏还没有消息</p>}
     {!preview.isError && <ul className="chat-messages">
-      {messages.map(message => <ChatMessage key={message.id} message={message} own={false} />)}
+      {messages.map(message => <ChatMessage key={message.id} message={message}
+        avatarVersion={avatarVersions[message.short_id]} own={false} />)}
     </ul>}
   </section>
 }

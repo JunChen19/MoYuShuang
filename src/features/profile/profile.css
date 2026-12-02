@@ -44,8 +44,20 @@
   overflow-wrap: anywhere;
 }
 
-.profile-card-head button {
-  flex-shrink: 0;
+.profile-card-actions {
+  margin-top: 12px;
+}
+
+.profile-avatar-preview {
+  width: 80px;
+  height: 80px;
+  border-radius: 12px;
+}
+
+.profile-avatar-status {
+  display: block;
+  text-align: right;
+  margin-top: 8px;
 }
 
 .profile-edit {
@@ -58,6 +70,18 @@
 
 .profile-edit .notice {
   margin: 0;
+}
+
+.profile-feedback {
+  margin-top: 18px;
+}
+
+.profile-feedback p[role="status"] {
+  margin: 12px 0 0;
+}
+
+.profile-feedback textarea {
+  resize: vertical;
 }
 
 .profile-validation {
@@ -179,7 +203,6 @@
 @media (max-width: 400px) {
   .profile-title > strong { font-size: .9rem; }
   .profile-card-head { gap: 8px; }
-  .profile-card-head button { padding-inline: 10px; }
   .profile-ledger li,
   .profile-claim { grid-template-columns: 2.5rem minmax(0, 1fr) auto; }
 }

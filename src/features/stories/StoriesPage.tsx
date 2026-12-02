@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Heart, PenLine } from 'lucide-react'
+import { Avatar, useAvatarVersions } from '../../app/Avatar'
 import { useViewer } from '../../app/viewer'
 import { rpc } from '../../lib/api'
 import './stories.css'
@@ -60,12 +61,15 @@ function listStories(limit: number, cursor?: Cursor | null) {
 }
 
 function StoryRows({ rows, compact = false }: { rows: Story[]; compact?: boolean }) {
+  const avatarVersions = useAvatarVersions(rows.map(story => story.short_id))
   return <ul className={compact ? 'story-list story-list-compact' : 'story-list'}>
     {rows.map(story => <li key={story.id}>
       <Link className={compact ? 'story-row' : 'story-row panel'} to={`/stories/${story.id}`}>
         {compact ? <h3>{story.title}</h3> : <h2>{story.title}</h2>}
         {!compact && <p>{story.body}</p>}
         <div className="story-meta muted">
+          <Avatar className="story-avatar story-avatar-small" nickname={story.nickname}
+            shortId={story.short_id} version={avatarVersions[story.short_id]} />
           <span>{story.nickname}</span>
           {!compact && <time dateTime={story.published_at}>{showDate(story.published_at)}</time>}
           <span className="story-likes" aria-label={`${story.like_count} 个赞`}><Heart size={15} aria-hidden="true" /> {story.like_count}</span>
@@ -289,6 +293,7 @@ function StoryDetail() {
     enabled: valid,
   })
   const story = detail.isSuccess ? detail.data : null
+  const avatarVersions = useAvatarVersions([story?.short_id])
   return <div className="stories-page">
     <StoryBack />
     {!valid || (detail.isSuccess && !story)
@@ -299,7 +304,8 @@ function StoryDetail() {
     {story && <article className="panel story-detail">
       <h1>{story.title}</h1>
       <div className="story-author">
-        <span className="story-avatar" aria-hidden="true">{Array.from(story.nickname)[0]}</span>
+        <Avatar className="story-avatar" nickname={story.nickname}
+          shortId={story.short_id} version={avatarVersions[story.short_id]} />
         <div>
           <strong>{story.nickname}</strong>
           <time className="muted" dateTime={story.published_at}>{showDate(story.published_at)}</time>

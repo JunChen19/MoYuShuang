@@ -1,8 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { Avatar, useAvatarVersions } from '../../app/Avatar'
 import { useViewer } from '../../app/viewer'
 import { db, rpc, shanghaiDay } from '../../lib/api'
+import { AvatarEditor } from './AvatarEditor'
+import { FeedbackForm } from './FeedbackForm'
 import './profile.css'
 
 const categories = { checkin: '签到', story: '吃瓜', game: '游戏' } as const
@@ -28,9 +31,12 @@ const clock = new Intl.DateTimeFormat('zh-CN', {
 const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
 const countCharacters = (name: string) => Array.from(segmenter.segment(name)).length
 
-function NicknameCard({ profile, userId }: { profile: Profile; userId: string }) {
+function PublicProfileCard({ profile, userId }: { profile: Profile; userId: string }) {
   const cache = useQueryClient()
   const { refresh } = useViewer()
+  const avatarVersions = useAvatarVersions([profile.short_id])
+  const [editingAvatar, setEditingAvatar] = useState(false)
+  const [avatarSaved, setAvatarSaved] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
   const nickname = (draft ?? '').trim().normalize()
   const length = countCharacters(nickname)
@@ -59,16 +65,29 @@ function NicknameCard({ profile, userId }: { profile: Profile; userId: string })
 
   return <section className="panel profile-card" aria-label="公开资料">
     <div className="profile-card-head">
-      <span className="avatar profile-avatar" aria-hidden="true">{Array.from(segmenter.segment(profile.nickname))[0]?.segment}</span>
+      <Avatar className="avatar profile-avatar" nickname={profile.nickname} shortId={profile.short_id}
+        version={avatarVersions[profile.short_id]} />
       <div className="profile-identity">
         <strong>{profile.nickname}</strong>
         <small>公开短号 #{profile.short_id}</small>
       </div>
-      {draft === null && <button type="button" className="secondary" onClick={() => {
+    </div>
+    {draft === null && !editingAvatar && <div className="profile-actions profile-card-actions">
+      <button type="button" className="secondary" onClick={() => {
+        setAvatarSaved(false)
+        setEditingAvatar(true)
+      }}>更换头像</button>
+      <button type="button" className="secondary" onClick={() => {
+        setAvatarSaved(false)
         save.reset()
         setDraft(profile.nickname)
-      }}>修改昵称</button>}
-    </div>
+      }}>修改昵称</button>
+    </div>}
+    {editingAvatar && <AvatarEditor shortId={profile.short_id} onClose={() => setEditingAvatar(false)} onSaved={() => {
+      setEditingAvatar(false)
+      setAvatarSaved(true)
+    }} />}
+    {avatarSaved && <small className="profile-avatar-status" role="status">头像已更新。</small>}
     {draft !== null && <form className="profile-edit" onSubmit={submit}>
       <label className="field" htmlFor="profile-nickname">
         <span className="profile-row">修改昵称 <small>{length} / 16</small></span>
@@ -135,7 +154,7 @@ function MemberProfile({ userId, profile, role }: { userId: string; profile: Pro
       <h1>个人专区</h1>
       {summary.data && <strong>累计 {summary.data.total} 个小鱼干</strong>}
     </header>
-    <NicknameCard profile={profile} userId={userId} />
+    <PublicProfileCard profile={profile} userId={userId} />
     <div className="profile-row profile-ranking">
       {summary.isPending && <small>正在加载累计小鱼干…</small>}
       {summary.isError && <small role="alert">累计小鱼干加载失败</small>}
@@ -190,6 +209,7 @@ function MemberProfile({ userId, profile, role }: { userId: string; profile: Pro
         </span>
       </div>}
     </section>
+    <FeedbackForm />
     <div className="profile-actions profile-account-actions">
       {['moderator', 'admin'].includes(role) && <Link className="secondary" to="/admin">管理看台</Link>}
       <button className="secondary" type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>

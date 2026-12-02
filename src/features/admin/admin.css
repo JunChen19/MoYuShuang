@@ -60,6 +60,12 @@
 .staff-run-list summary{cursor:pointer;font-weight:700}
 .staff-run-list details p{margin-top:8px;margin-bottom:0}
 .staff-lookup{display:flex;align-items:end;gap:7px}.staff-lookup .field{flex:1}
+.staff-dashboard-heading,.staff-dashboard-actions{flex-wrap:wrap}
+.staff-dashboard-actions{display:flex;align-items:center;gap:12px}
+.staff-feedback-list{list-style:none;margin:0;padding:0}
+.staff-feedback-list li+li{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.staff-feedback-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+.staff-feedback-meta time{color:var(--muted);font-size:.875rem}
 .staff-mobile-nav{display:none}
 @media(max-width:1050px){.staff-tally{padding:10px;gap:8px}.staff-tally small{font-size:.73rem}.staff-tally .icon-tile{padding:6px}}
 @media(max-width:900px){.staff-tally .icon-tile{display:none}.staff-tally{grid-template-columns:1fr auto}}

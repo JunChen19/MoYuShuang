@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { Avatar, useAvatarVersions } from '../../app/Avatar'
 import { useViewer } from '../../app/viewer'
 import { rpc } from '../../lib/api'
 import './rankings.css'
@@ -52,6 +53,7 @@ function rankingDetails(board: Board, row: RankingRow, day: string | null) {
 }
 
 function RankingList({ board, rows, day }: { board: Board; rows: RankingRow[]; day: string | null }) {
+  const avatarVersions = useAvatarVersions(rows.map(row => row.short_id))
   if (!rows.length) return <p className="rankings-empty muted">还无人入榜</p>
 
   return (
@@ -66,10 +68,11 @@ function RankingList({ board, rows, day }: { board: Board; rows: RankingRow[]; d
               {String(row.rank).padStart(2, '0')}
             </span>
             <div className="rankings-person">
+              <Avatar nickname={row.nickname} shortId={row.short_id} version={avatarVersions[row.short_id]} />
               <div>
-                <strong>{row.nickname}</strong> <span className="muted">#{row.short_id}</span>
+                <div><strong>{row.nickname}</strong> <span className="muted">#{row.short_id}</span></div>
+                <small className="muted">{rankingDetails(board, row, day)}</small>
               </div>
-              <small className="muted">{rankingDetails(board, row, day)}</small>
             </div>
             <strong className="rankings-points">{row.points}</strong>
           </li>

@@ -18,7 +18,7 @@ test('游戏申报只接受上海当天，历史可查阅', async t => {
     $$;
     create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
     create table storage.buckets(id text primary key, name text, public bool, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects(bucket_id text, name text, owner_id text, metadata jsonb);
+    create table storage.objects(bucket_id text, name text, owner_id text, metadata jsonb, version text);
     alter table storage.objects enable row level security;
     grant usage on schema public, auth, storage to anon, authenticated, service_role;
     grant select, insert on storage.objects to authenticated;
@@ -43,7 +43,7 @@ test('游戏申报只接受上海当天，历史可查阅', async t => {
   assert.notEqual(await scalar('current_date::text'), dates.today)
   await login('authenticated', user)
   const [path] = await scalar(`public.prepare_game_upload('[{"type":"image/png","size":500}]')`)
-  await db.query("insert into storage.objects values ('game-evidence', $1, $2, '{\"size\":500,\"mimetype\":\"image/png\"}')", [path, user])
+  await db.query("insert into storage.objects (bucket_id,name,owner_id,metadata) values ('game-evidence', $1, $2, '{\"size\":500,\"mimetype\":\"image/png\"}')", [path, user])
   await login('service_role')
   assert.equal(await scalar("public.verify_game_object($1, $2, 'image/png', 500)", [user, path]), true)
 

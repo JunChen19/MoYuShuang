@@ -8,6 +8,7 @@ import { GameQueue } from './GameQueue'
 import { ReportQueue } from './ReportQueue'
 import { AutoReview } from './AutoReview'
 import { Audit } from './Audit'
+import { FeedbackInbox } from './FeedbackInbox'
 import { QueryProblem } from './shared'
 import './admin.css'
 
@@ -34,8 +35,11 @@ function Dashboard({ administrator }: { administrator: boolean }) {
   const queueFooter = administrator ? <AutoReview /> : undefined
   const Queue = reports ? ReportQueue : GameQueue
   return <>
-    <div className="section-head"><h1>管理看台</h1>
-      <time className="home-date">{new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</time>
+    <div className="section-head staff-dashboard-heading"><h1>管理看台</h1>
+      <div className="staff-dashboard-actions">
+        <time className="home-date">{new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</time>
+        {administrator && <Link className="secondary" to="/admin/feedback">用户反馈</Link>}
+      </div>
     </div>
     {overview.error ? <QueryProblem error={overview.error} retry={() => void overview.refetch()} /> :
       <div className="staff-cards">{cards.map(({ key, link, label, description, Icon }) => <Link to={link} key={key} className={'staff-tally staff-tally-' + key}>
@@ -48,7 +52,7 @@ function Dashboard({ administrator }: { administrator: boolean }) {
 }
 
 export default function AdminPage() {
-  const { role, loading } = useViewer()
+  const { user, role, loading } = useViewer()
   const { search } = useLocation()
   if (loading) return <p role="status">正在验证站务身份…</p>
   if (role !== 'admin' && role !== 'moderator') return <section className="panel">
@@ -59,12 +63,14 @@ export default function AdminPage() {
     <nav className="staff-mobile-nav" aria-label="手机站务导航">
       <NavLink end to="/admin">总览</NavLink><NavLink to="/admin/games">时长审核</NavLink>
       <NavLink to="/admin/reports">内容举报</NavLink>{administrator && <NavLink to="/admin/audit">操作记录</NavLink>}
+      {administrator && <NavLink to="/admin/feedback">用户反馈</NavLink>}
     </nav>
     <Routes>
       <Route index element={<Dashboard administrator={administrator} />} />
       <Route path="games" element={<><h1>游戏时长审核</h1><GameQueue key={search} />{administrator && <AutoReview />}</>} />
       <Route path="reports" element={<><h1>内容举报</h1><ReportQueue key={search} /></>} />
       <Route path="audit" element={<><h1>操作记录</h1>{administrator ? <Audit /> : <p>此页面仅对管理员开放。</p>}</>} />
+      <Route path="feedback" element={<><h1>用户反馈</h1>{administrator ? <FeedbackInbox key={user?.id} userId={user?.id} /> : <p>此页面仅对管理员开放。</p>}</>} />
       <Route path="*" element={<section className="panel"><h1>页面不存在</h1><Link to="/admin">返回管理看台</Link></section>} />
     </Routes>
   </div>

@@ -112,6 +112,12 @@
   font-weight: 750;
 }
 
+.story-avatar-small {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
 .story-body {
   border-block: 1px solid var(--line);
   padding-block: 22px;

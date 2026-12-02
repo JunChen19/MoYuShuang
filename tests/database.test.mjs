@@ -13,10 +13,11 @@ const platform = `
   create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
   create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
   create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-  create table storage.objects(bucket_id text,name text,owner_id text,metadata jsonb);
+  create table storage.objects(bucket_id text,name text,owner_id text,metadata jsonb,version text,
+    unique (bucket_id,name));
   alter table storage.objects enable row level security;
   grant usage on schema public,auth,storage to anon,authenticated,service_role;
-  grant select,insert on storage.objects to authenticated;
+  grant select,insert,update on storage.objects to authenticated;
 `
 
 test('全量迁移、社区交易、权限与纠错', async t => {
@@ -49,6 +50,49 @@ test('全量迁移、社区交易、权限与纠错', async t => {
     assert.equal((await db.query('select nickname from public.profiles where id=$1',[user])).rows[0].nickname,'正在加载的水母')
     await assert.rejects(scalar('public.admin_overview()'))
     await assert.rejects(scalar('public.claim_auto_review_task()'))
+  })
+
+  await t.test('头像只允许可发布的本人上传和覆盖，访客可查询当前版本', async () => {
+    await login('postgres')
+    const shortId = await scalar('(select short_id from public.profiles where id=$1)', [user])
+    const otherId = await scalar('(select short_id from public.profiles where id=$1)', [second])
+    const path = `${shortId}.jpg`
+    const firstVersion = randomUUID(), secondVersion = randomUUID()
+    const versions = () => scalar('public.get_avatar_versions($1)', [[shortId, otherId, shortId]])
+    const upload = (name, version) => db.query(`
+      insert into storage.objects (bucket_id,name,version) values ('avatars',$1,$2)
+      on conflict (bucket_id,name) do update set version = excluded.version
+    `, [name, version])
+    assert.deepEqual(await scalar("(select to_jsonb(b) - 'id' - 'name' from storage.buckets b where id='avatars')"), {
+      public: true, file_size_limit: 262144, allowed_mime_types: ['image/jpeg'],
+    })
+    await login('anon')
+    assert.deepEqual(await versions(), {})
+    await assert.rejects(upload(path, firstVersion), /permission denied/)
+    await login('authenticated', user)
+    await assert.rejects(upload(`${otherId}.jpg`, firstVersion), /row-level security/)
+    await assert.rejects(upload(`${shortId}/another.jpg`, firstVersion), /row-level security/)
+    await upload(path, firstVersion)
+    await login('anon')
+    assert.deepEqual(await versions(), { [shortId]: firstVersion })
+    await login('authenticated', second)
+    await assert.rejects(upload(path, secondVersion), /row-level security/)
+    assert.equal((await db.query("select name from storage.objects where bucket_id='avatars'")).rowCount, 0)
+    await login('authenticated', user)
+    await upload(path, secondVersion)
+    assert.deepEqual(await versions(), { [shortId]: secondVersion })
+
+    await login('postgres')
+    await db.query("insert into private.member_restrictions(user_id,reason) values ($1,'暂停发布')", [user])
+    try {
+      await login('authenticated', user)
+      await assert.rejects(upload(path, firstVersion), /row-level security/)
+      assert.deepEqual(await versions(), { [shortId]: secondVersion })
+    } finally {
+      await login('postgres')
+      await db.query('delete from private.member_restrictions where user_id = $1', [user])
+      await db.query("delete from storage.objects where bucket_id='avatars' and name=$1", [path])
+    }
   })
 
   await t.test('发帖、点赞、举报下架及恢复共用一份账本', async () => {
@@ -111,7 +155,7 @@ test('全量迁移、社区交易、权限与纠错', async t => {
   await t.test('私有凭证、验证、单据修订和审核冲销', async () => {
     await login('authenticated',user)
     const [path] = await scalar('public.prepare_game_upload($1::jsonb)',[JSON.stringify([{type:'image/png',size:500}])])
-    await db.query("insert into storage.objects values ('game-evidence',$1,$2,$3::jsonb)",[path,user,JSON.stringify({size:500,mimetype:'image/png'})])
+    await db.query("insert into storage.objects (bucket_id,name,owner_id,metadata) values ('game-evidence',$1,$2,$3::jsonb)",[path,user,JSON.stringify({size:500,mimetype:'image/png'})])
     const args=[66,[path],randomUUID()]
     const submit=()=>scalar("public.submit_game_claim((now() at time zone 'Asia/Shanghai')::date,$1,$2::text[],$3)",args)
     await assert.rejects(submit())

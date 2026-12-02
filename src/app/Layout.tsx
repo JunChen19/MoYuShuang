@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { BarChart3, CalendarClock, CircleUserRound, Gamepad2, Home, LayoutDashboard, MessagesSquare, Newspaper, ShieldCheck } from 'lucide-react'
 import { useViewer } from './viewer'
+import { Avatar, useAvatarVersions } from './Avatar'
 
 const pages = [
   { to: '/', title: '摸鱼大厅', mobile: '大厅', icon: Home },
@@ -15,6 +16,8 @@ const pages = [
 export function Layout() {
   const { pathname, search } = useLocation()
   const { user, profile, role } = useViewer()
+  const avatarVersions = useAvatarVersions([profile?.short_id])
+  const avatarVersion = profile ? avatarVersions[profile.short_id] : undefined
   const adminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
   const staff = ['moderator','admin'].includes(role)
   const admin = adminRoute && staff
@@ -34,13 +37,17 @@ export function Layout() {
           <NavLink end to="/admin"><LayoutDashboard />管理看台</NavLink>
           <NavLink to="/admin/games"><Gamepad2 />游戏时长审核</NavLink>
           <NavLink to="/admin/reports"><ShieldCheck />内容举报</NavLink>
-          {role === 'admin' && <NavLink to="/admin/audit"><CalendarClock />操作记录</NavLink>}
+          {role === 'admin' && <>
+            <NavLink to="/admin/audit"><CalendarClock />操作记录</NavLink>
+            <NavLink to="/admin/feedback"><MessagesSquare />用户反馈</NavLink>
+          </>}
           <Link to="/"><Home />返回社区</Link>
         </> : visiblePages.map(({to,title,icon: Icon}) => <NavLink to={to} end={to === '/'} key={to}><Icon />{title}</NavLink>)}
         {!admin && staff && <NavLink to="/admin"><ShieldCheck />管理看台</NavLink>}
       </nav>
       <Link className="side-user" to={user ? '/profile' : '/login'} state={{from: pathname + search}}>
-        <span className="avatar">{profile?.nickname.slice(0,1) || <CircleUserRound size={20} />}</span>
+        <Avatar nickname={profile?.nickname} shortId={profile?.short_id} version={avatarVersion}
+          fallback={profile ? undefined : <CircleUserRound size={20} />} />
         <span>{profile?.nickname || '游客'}<small>{user ? '个人专区' : '登录 / 注册'}</small></span>
       </Link>
     </aside>
@@ -50,7 +57,10 @@ export function Layout() {
         <span className="crumb">{admin ? '站务' : '社区'} <b>/</b> {label}</span>
         <div className="top-actions">
           {staff && !admin && <Link to="/admin" aria-label="管理看台"><ShieldCheck size={20}/></Link>}
-          <Link to={user ? '/profile' : '/login'} state={{from: pathname + search}} className={user ? 'avatar' : 'login-link'}>{user ? profile?.nickname.slice(0,1) || '我' : '登录 / 注册'}</Link>
+          <Link to={user ? '/profile' : '/login'} state={{from: pathname + search}} aria-label={user ? '个人专区' : undefined}
+            className={user ? undefined : 'login-link'}>{user
+              ? <Avatar nickname={profile?.nickname} shortId={profile?.short_id} version={avatarVersion} fallback={profile ? undefined : '我'} />
+              : '登录 / 注册'}</Link>
         </div>
       </header>
       <main id="main" className="main-content"><Outlet /></main>
