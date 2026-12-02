@@ -185,7 +185,9 @@ function MemberProfile({ userId, profile, role }: { userId: string; profile: Pro
           {claim.status === 'pending' && <small>通过后获得 {2 * Math.ceil(claim.minutes / 60)} 个小鱼干</small>}
           {claim.decision_reason && <small>{claim.decision_reason}</small>}
         </div>
-        <span className="profile-status" data-status={claim.status}>{statuses[claim.status]}</span>
+        <span className="profile-status" data-status={claim.status}>
+          {claim.status === 'rejected' && day !== today ? '已驳回' : statuses[claim.status]}
+        </span>
       </div>}
     </section>
     <div className="profile-actions profile-account-actions">
