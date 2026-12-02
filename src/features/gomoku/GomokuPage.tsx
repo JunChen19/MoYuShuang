@@ -58,10 +58,15 @@ function Board({ game, playable, onMove }: { game: Game; playable: boolean; onMo
 
 export default function GomokuPage() {
   const viewer = useViewer()
-  return <GomokuExperience key={viewer.user?.id ?? 'guest'} userId={viewer.user?.id} loading={viewer.loading} />
+  const [practiceOnly, setPracticeOnly] = useState(false)
+  if (viewer.user && practiceOnly) return <>
+    <p role="status">当前为本机练习，不计积分和排名。 <button className="secondary" onClick={() => setPracticeOnly(false)}>返回计分对局</button></p>
+    <GomokuExperience key="offline" loading={false} memberPractice />
+  </>
+  return <GomokuExperience key={viewer.user?.id ?? 'guest'} userId={viewer.user?.id} loading={viewer.loading} onPractice={() => setPracticeOnly(true)} />
 }
 
-function GomokuExperience({ userId, loading }: { userId?: string; loading: boolean }) {
+function GomokuExperience({ userId, loading, onPractice, memberPractice }: { userId?: string; loading: boolean; onPractice?: () => void; memberPractice?: boolean }) {
   const cache = useQueryClient()
   const [practice, setPractice] = useState(initial)
   const [error, setError] = useState('')
@@ -138,13 +143,14 @@ function GomokuExperience({ userId, loading }: { userId?: string; loading: boole
     <div className="gomoku-layout">
       <aside className="gomoku-side" aria-label="棋局信息">
         <section className="gomoku-status">
-          <span className="gomoku-mode">{loading ? '正在确认登录' : userId ? '计分对局' : '游客练习'}</span>
+          <span className="gomoku-mode">{loading ? '正在确认登录' : userId ? '计分对局' : memberPractice ? '本机练习' : '游客练习'}</span>
           <div role="status">
             <h2>{title}</h2>
             {!busy && !unavailable && game.status === 'win' && userId
               && <p className="gomoku-award">+5 个小鱼干</p>}
             {!busy && !unavailable && game.status === 'playing' && <p>已落 {moves} 子</p>}
           </div>
+          {unavailable && <button className="primary" onClick={onPractice}>先玩本机练习</button>}
           {error && <p className="gomoku-error" role="alert">{error}</p>}
           {(unavailable || (error && game.status === 'playing')) &&
             <button className="secondary" disabled={busy || state.isFetching} onClick={() => void refresh()}>
@@ -159,7 +165,7 @@ function GomokuExperience({ userId, loading }: { userId?: string; loading: boole
           <div><Flame size={18} aria-hidden="true" /><span>当前连胜</span><strong>{busy || unavailable ? '—' : game.streak}</strong></div>
           <div><Trophy size={18} aria-hidden="true" /><span>最高连胜</span><strong>{busy || unavailable ? '—' : game.best}</strong></div>
         </section>
-        {!loading && !userId && <p className="gomoku-signin"><Link to="/login">登录</Link>后，每赢一局可获得 5 个小鱼干，连胜计入排行榜。</p>}
+        {!loading && !userId && !memberPractice && <p className="gomoku-signin"><Link to="/login">登录</Link>后，每赢一局可获得 5 个小鱼干，连胜计入排行榜。</p>}
       </aside>
       <section className="gomoku-table" aria-label="对局">
         <header className="gomoku-table-header">
