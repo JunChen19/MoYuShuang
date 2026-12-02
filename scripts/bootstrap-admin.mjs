@@ -35,7 +35,7 @@ try {
     console.log('管理员帐号已完成初始化。')
   } else {
     const messages = {
-      invalid_bootstrap_passwords: '初始密码至少 8 个字符，新密码至少 12 个字符。两者须不同且不超过 72 字节。',
+      invalid_bootstrap_passwords: '初始密码至少 8 个字符，新密码至少 9 个字符。两者须不同且均不超过 72 个 UTF-8 字节。',
       initial_password_rejected: '初始口令验证失败。',
       not_found: '初始化入口未启用，或操作令牌无效。',
     }

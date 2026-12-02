@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
+import { newPasswordMinimum, passwordLength } from '../_shared/password-policy.ts'
 
 const authOptions = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
@@ -24,11 +25,6 @@ type Body = {
 
 function reply(status: number, body: object) {
   return Response.json(body, { status, headers: corsHeaders })
-}
-
-function passwordLength(password: unknown, minimum: number): password is string {
-  if (typeof password !== 'string') return false
-  return [...password].length >= minimum && encoder.encode(password).length <= 72
 }
 
 async function readBody(request: Request): Promise<Body> {
@@ -119,7 +115,7 @@ async function bootstrap(request: Request, body: Body) {
   const username = 'admin'
   let identity = await lookup(username)
   if (identity?.admin_ready) return reply(200, { status: 'already_configured' })
-  if (!passwordLength(body.initialPassword, 8) || !passwordLength(body.newPassword, 12)
+  if (!passwordLength(body.initialPassword, 8) || !passwordLength(body.newPassword, newPasswordMinimum)
       || body.initialPassword === body.newPassword) {
     return reply(400, { error: 'invalid_bootstrap_passwords' })
   }
@@ -180,7 +176,7 @@ Deno.serve(async (request) => {
       return reply(400, { error: registering ? 'invalid_username' : 'invalid_credentials' })
     }
     if (registering && username === 'admin') return reply(409, { error: 'username_unavailable' })
-    if (!passwordLength(body.password, registering ? 12 : 1)) {
+    if (!passwordLength(body.password, registering ? newPasswordMinimum : 1)) {
       return reply(400, { error: registering ? 'invalid_password' : 'invalid_credentials' })
     }
 

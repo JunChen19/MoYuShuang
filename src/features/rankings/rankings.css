@@ -20,9 +20,15 @@
   text-align: right;
 }
 
+.rankings-filters {
+  display: grid;
+  gap: .65rem;
+}
+
 .rankings-date {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: .35rem;
 }
 

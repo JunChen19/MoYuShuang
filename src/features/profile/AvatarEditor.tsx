@@ -61,7 +61,7 @@ export function AvatarEditor({ shortId, onClose, onSaved }: { shortId: string; o
     if (image && !choose.isPending && !save.isPending) save.mutate(image)
   }
 
-  return <form className="profile-edit" onSubmit={submit}>
+  return <form id="profile-avatar-editor" className="profile-edit" onSubmit={submit}>
     <label className="field" htmlFor="profile-avatar-file">选择头像图片
       <input autoFocus id="profile-avatar-file" type="file" accept={imageTypes.join(',')}
         aria-describedby="profile-avatar-help" disabled={choose.isPending || save.isPending}

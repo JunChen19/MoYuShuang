@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { newPasswordMinimum, passwordLength, passwordMaximumBytes } from '../../../supabase/functions/_shared/password-policy'
 import { db } from '../../lib/api'
 import './identity.css'
 
 const messages: Record<string, string> = {
   invalid_username: '用户名需为 3–32 位英文字母、数字或下划线',
-  invalid_password: '请至少使用 12 个字符，且密码不能超过 72 字节',
+  invalid_password: `密码至少 ${newPasswordMinimum} 个字符，最多 ${passwordMaximumBytes} 个 UTF-8 字节`,
   invalid_credentials: '用户名或密码错误',
   username_unavailable: '用户名暂不可用',
   rate_limited: '尝试次数过多，请稍后再试',
@@ -30,6 +31,10 @@ export default function LoginPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (registering && !passwordLength(password, newPasswordMinimum)) {
+      setMessage(messages.invalid_password)
+      return
+    }
     setMessage('')
     setBusy(true)
     try {
@@ -103,14 +108,14 @@ export default function LoginPage() {
                 className="field" id="identity-password" name="password" type={visible ? 'text' : 'password'}
                 autoComplete={registering ? 'new-password' : 'current-password'}
                 value={password} onChange={(event) => setPassword(event.target.value)} required
-                minLength={registering ? 12 : undefined} maxLength={72} disabled={busy}
+                maxLength={passwordMaximumBytes} disabled={busy}
                 aria-describedby={registering ? 'identity-password-help' : undefined}
               />
               <button type="button" className="identity-link" onClick={() => setVisible(!visible)} aria-controls="identity-password">
                 {visible ? '隐藏' : '显示'}
               </button>
             </div>
-            {registering && <small className="muted" id="identity-password-help">至少 12 个字符。注册后会收到随机昵称，可在个人专区修改。</small>}
+            {registering && <small className="muted" id="identity-password-help">{messages.invalid_password}。注册后会收到随机昵称，可在个人专区修改。</small>}
           </div>
           {message && <p className="notice" role="alert">{message}</p>}
           <button type="submit" className="primary" disabled={busy}>

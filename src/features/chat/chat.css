@@ -130,6 +130,11 @@
 }
 .chat-compose-row > .primary { white-space: nowrap; padding-inline: 11px; font-size: .9rem; }
 .chat-picker-toggle { padding: 0; width: 44px; background: var(--canvas); }
+.chat-picker-toggle span {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 22px;
+  line-height: 1;
+}
 .chat-compose-row textarea, .chat-selection {
   min-height: 47px;
   border: 1px solid var(--line);

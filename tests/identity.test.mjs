@@ -4,6 +4,10 @@ import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 
 const migration = await readFile(new URL('../supabase/migrations/202612020001_identity.sql', import.meta.url), 'utf8')
+const profileMigration = await readFile(new URL('../supabase/migrations/202612020008_profile.sql', import.meta.url), 'utf8')
+const adminNicknameMigration = await readFile(
+  new URL('../supabase/migrations/202612020019_reserved_admin_nickname.sql', import.meta.url), 'utf8',
+)
 const adminId = '72a6aa4c-569a-4420-97d6-607c44a14a30'
 const oldSession = '82a6aa4c-569a-4420-97d6-607c44a14a30'
 const newSession = '82a6aa4c-569a-4420-97d6-607c44a14a31'
@@ -48,6 +52,46 @@ async function roleFor(db, session_id, app_metadata) {
   ])
   return (await db.query('select public.my_role() as role')).rows[0].role
 }
+
+test('The reserved administrator receives the admin nickname on upgrade and initial profile creation', async (t) => {
+  const db = await makeDb(t)
+  const memberId = '72a6aa4c-569a-4420-97d6-607c44a14a31'
+  async function ensureProfile(id) {
+    return (await db.query('select * from public.account_ensure_profile($1)', [id])).rows[0]
+  }
+
+  await db.exec(profileMigration)
+  await db.query("insert into auth.users values ($1, $2::jsonb, 'initial-hash')", [adminId, originalMetadata])
+  await db.query('insert into auth.users values ($1, $2::jsonb, null)', [
+    memberId, JSON.stringify({ moyu_username: 'staff_member', moyu_mapping_version: '1' }),
+  ])
+  await db.query("insert into private.member_roles (user_id, role) values ($1, 'admin')", [memberId])
+  const existingAdmin = await ensureProfile(adminId)
+  const existingMember = await ensureProfile(memberId)
+  assert.notEqual(existingAdmin.nickname, 'admin')
+
+  await db.exec(adminNicknameMigration)
+  assert.deepEqual(await ensureProfile(adminId), { ...existingAdmin, nickname: 'admin' })
+  assert.deepEqual(await ensureProfile(memberId), existingMember)
+  assert.equal((await lookupAdmin(db))[0].admin_ready, false)
+
+  // Simulate an identity whose profile has yet to be initialized by the account service.
+  await db.query('delete from public.profiles where id in ($1, $2)', [adminId, memberId])
+  await db.exec('set role service_role')
+  assert.equal((await ensureProfile(adminId)).nickname, 'admin')
+  assert.notEqual((await ensureProfile(memberId)).nickname, 'admin')
+  await db.exec('reset role')
+
+  await db.query("select set_config('test.jwt', $1, false)", [JSON.stringify({ sub: memberId })])
+  await db.exec('set role authenticated')
+  for (const name of ['admin', '  ADMIN  ', 'Ａｄｍｉｎ']) {
+    await assert.rejects(db.query('select public.update_my_nickname($1)', [name]), /官方保留称谓/)
+  }
+  await db.query("select set_config('test.jwt', $1, false)", [JSON.stringify({ sub: adminId })])
+  await db.query("select public.update_my_nickname('午饭预言家')")
+  await db.exec('reset role')
+  assert.equal((await ensureProfile(adminId)).nickname, '午饭预言家')
+})
 
 test('GoTrue can bind an identity after INSERT and replay the original app metadata', async (t) => {
   const db = await makeDb(t)

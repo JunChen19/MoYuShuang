@@ -14,14 +14,16 @@ const actionLabels: Record<string, string> = {
   'member.restrict': '限制发言', 'member.release': '解除发言限制',
   'game.approve': '通过时长申报', 'game.reject': '驳回时长申报', 'game.revoke': '撤销时长通过',
   'setting.auto_review': '更新自动复核开关',
+  'role.grant_admin': '授予管理员权限', 'role.revoke_admin': '撤销管理员权限',
 }
 const fields: Record<string, string> = {
   status: '状态', visibility: '可见性', version: '版本', points_delta: '积分变动',
-  enabled: '开关', restricted: '发言受限', reason: '限制理由',
+  enabled: '开关', restricted: '发言受限', reason: '限制理由', role: '角色',
 }
 const values: Record<string, string> = {
   pending: '待审', approved: '已通过', rejected: '已驳回', open: '待处理', dismissed: '已驳回',
   removed: '已下架', restored: '已恢复', visible: '公开', hidden: '隐藏', deleted: '已删除',
+  member: '普通成员', moderator: '审核员', admin: '管理员',
 }
 
 export function Audit() {
@@ -36,7 +38,7 @@ export function Audit() {
       <div className="staff-detail-head"><h2>审计日志</h2>
         <select aria-label="操作类型" value={category} onChange={event => { setCategory(event.target.value); paging.reset() }}>
           <option value="">所有操作</option><option value="game">时长审核</option><option value="report">内容处置</option>
-          <option value="member">发言限制</option><option value="setting">复核设置</option>
+          <option value="member">发言限制</option><option value="setting">复核设置</option><option value="role">权限变更</option>
         </select></div>
       {events.error ? <QueryProblem error={events.error} retry={() => void events.refetch()} /> :
         events.isPending ? <p role="status">正在加载操作记录…</p> : <>

@@ -68,7 +68,7 @@ Pages 构建可在本机通过 `npm run build -- --base=/MoYuShuang/` 生成，�
 | `SUPABASE_PUBLISHABLE_KEY` | 目标项目的公开 API key。脚本按需转发为 `apikey` 请求头，本机网关需要此值。 |
 | `ACCOUNT_BOOTSTRAP_TOKEN` | 与目标项目 `account` 函数相同的交接令牌。 |
 | `ADMIN_INITIAL_PASSWORD` | 临时初始口令，至少 8 个字符，最多 72 字节。 |
-| `ADMIN_NEW_PASSWORD` | 管理员日常登录的新口令，至少 12 个字符，最多 72 字节，须与初始口令不同。 |
+| `ADMIN_NEW_PASSWORD` | 管理员日常登录的新口令，至少 9 个字符，最多 72 字节，须与初始口令不同。 |
 
 脚本初始化唯一的保留账号 `admin`，验证初始口令后撤销初始化会话并改密。完成后用新口令登录管理看台，确认旧口令失效，再从函数运行时移除 `ACCOUNT_BOOTSTRAP_TOKEN`。也可在已核对的链接项目上执行 `supabase secrets unset ACCOUNT_BOOTSTRAP_TOKEN`。重复初始化会保留已完成的改密结果。口令、令牌和服务密钥通过受限环境交付，源码、前端变量和部署日志只记录非敏感状态。
 

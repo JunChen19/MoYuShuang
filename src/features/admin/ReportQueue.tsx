@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { MessagesSquare, Newspaper } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { useViewer } from '../../app/viewer'
-import { dateTime, DecisionForm, Pager, QueryProblem, useQueuePager, useStaffMutation, type QueueRow } from './shared'
+import { dateTime, DecisionForm, Pager, QueryProblem, QueueDetail, useMobileQueueDetail, useQueuePager, useStaffMutation, type QueueRow } from './shared'
 
 interface Report extends QueueRow {
   id: string
@@ -36,6 +36,7 @@ export function ReportQueue({ dashboard = false, queueHeader, queueFooter }: { d
   const status = !dashboard && (today || params.has('handled')) ? 'handled' : 'open'
   const [kind, setKind] = useState('')
   const paging = useQueuePager()
+  const mobileDetail = useMobileQueueDetail()
   const [selection, setSelection] = useState<string | null>(null)
   const queue = useQuery({
     queryKey: ['staff', 'reports', status, kind, paging.args, today],
@@ -68,7 +69,10 @@ export function ReportQueue({ dashboard = false, queueHeader, queueFooter }: { d
         queue.isPending ? <p role="status">正在加载…</p> : <>
           {queue.data.length ? <ul className="staff-queue">{queue.data.map(report => {
             const Icon = report.kind === 'chat' ? MessagesSquare : Newspaper
-            return <li key={report.id}><button aria-pressed={selectedId === report.id} onClick={() => setSelection(report.id)}>
+            return <li key={report.id}><button aria-pressed={selectedId === report.id} onClick={event => {
+              setSelection(report.id)
+              mobileDetail.showDetail(event.currentTarget)
+            }}>
               <span className="icon-tile"><Icon size={18} /></span>
               <span className="staff-row-text"><strong>{report.summary}</strong><small>{types[report.kind]} · {reportLabels[report.status]}</small></span>
               <small>{dateTime(report.created_at)}</small>
@@ -79,9 +83,11 @@ export function ReportQueue({ dashboard = false, queueHeader, queueFooter }: { d
       {!dashboard && today && <Link to="/admin/games?today=1">查看今日已处理申报</Link>}
       {queueFooter}
     </section>
-    {detail.error ? <section className="panel"><QueryProblem error={detail.error} retry={() => void detail.refetch()} /></section> :
-      detail.data ? <ReportBody key={detail.data.id} report={detail.data} onDecide={setSelection} /> :
-        <section className="panel"><h2>举报详情</h2><p className="staff-empty">{selectedId ? '正在加载举报…' : '选择一项举报查看内容。'}</p></section>}
+    <QueueDetail label="举报详情" navigation={mobileDetail} canReturn={!!selection}>
+      {detail.error ? <section className="panel"><QueryProblem error={detail.error} retry={() => void detail.refetch()} /></section> :
+        detail.data ? <ReportBody key={detail.data.id} report={detail.data} onDecide={setSelection} /> :
+          <section className="panel"><h2>举报详情</h2><p className="staff-empty">{selectedId ? '正在加载举报…' : '选择一项举报查看内容。'}</p></section>}
+    </QueueDetail>
   </div>
 }
 

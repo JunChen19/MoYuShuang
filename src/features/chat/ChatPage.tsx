@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Flag, MessageCircle, Smile } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Flag, MessageCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Avatar, useAvatarVersions } from '../../app/Avatar'
 import { useViewer } from '../../app/viewer'
@@ -252,7 +252,7 @@ export default function ChatPage() {
         <div className="chat-compose-row">
           <button className="secondary chat-picker-toggle" type="button" onClick={() => setPicker(open => !open)}
             aria-label="内置表情包" aria-expanded={picker} aria-controls={picker ? 'chat-picker' : undefined}
-            disabled={sending}><Smile size={22} /></button>
+            disabled={sending}><span aria-hidden="true">🙂</span></button>
           {draft.sticker
             ? <div className="chat-selection"><img src={STICKERS[draft.sticker].src} alt="" />
               <span>{STICKERS[draft.sticker].label}</span>

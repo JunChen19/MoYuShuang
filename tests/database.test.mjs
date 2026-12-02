@@ -41,6 +41,59 @@ test('全量迁移、社区交易、权限与纠错', async t => {
   }
   await db.query("insert into private.member_roles(user_id,role) values ($1,'admin')",[admin])
 
+  await t.test('四个榜单按上海自然周期统计，并列与翻页使用同一周期', async () => {
+    await db.exec('begin')
+    try {
+      const add = (member, category, day, points, event, detail = {}) => scalar(
+        "private.add_points($1,$2,$3,$4,$5,'ranking test',$6)",
+        [member, category, day, points, event, JSON.stringify(detail)],
+      )
+      await add(user, 'checkin', '2026-11-29', 10, 'checkin-sunday', { rank: 1 })
+      await add(user, 'checkin', '2026-11-30', 1, 'checkin-monday', { rank: 6 })
+      await add(second, 'checkin', '2026-11-30', 1, 'checkin-second', { rank: 7 })
+      await add(second, 'checkin', '2026-12-01', 10, 'checkin-december', { rank: 1 })
+      await add(user, 'story', '2026-11-30', 5, 'story-post', { kind: 'post' })
+      await add(user, 'story', '2026-11-30', 1, 'story-like', { kind: 'like' })
+      await add(user, 'story', '2026-11-30', -1, 'story-unlike', { original_event: 'story-like' })
+      await add(second, 'story', '2026-12-01', 5, 'story-december', { kind: 'post' })
+      await add(user, 'game', '2026-11-30', 4, 'game-monday', { minutes: 61 })
+      await add(second, 'game', '2026-12-01', 4, 'game-tuesday', { minutes: 119 })
+      await login('authenticated', second)
+
+      const ranking = (board, period, day = '2026-11-30', cursor = null, limit = 20) =>
+        scalar('public.get_rankings($1,$2,$3,$4,$5)', [board, day, cursor, limit, period])
+      const expected = {
+        total: { day: [10, 1], week: [20, 10], month: [20, 1], all: [20, 20] },
+        checkin: { day: [1, 1], week: [11, 1], month: [11, 1], all: [11, 11] },
+        story: { day: [5], week: [5, 5], month: [5], all: [5, 5] },
+        game: { day: [4], week: [4, 4], month: [4], all: [4, 4] },
+      }
+      for (const [board, periods] of Object.entries(expected)) {
+        for (const [period, points] of Object.entries(periods)) {
+          assert.deepEqual((await ranking(board, period)).rows.map(row => row.points), points, `${board} ${period}`)
+        }
+      }
+      const monday = await ranking('checkin', 'day')
+      assert.deepEqual(monday.rows.map(row => row.rank), [6, 7])
+      assert.equal((await scalar("public.get_rankings('checkin','2026-11-30')")).mine.rank, 7)
+      assert.equal((await ranking('checkin', 'week')).mine.checkin_days, 2)
+      const weekly = await ranking('game', 'week', '2026-12-02', null, 1)
+      assert.deepEqual([weekly.start_day, weekly.end_day], ['2026-11-30', '2026-12-06'])
+      assert.equal(weekly.mine.minutes, 119)
+      const next = await ranking('game', 'week', null, weekly.next_cursor, 1)
+      assert.deepEqual([weekly.rows[0].rank, next.rows[0].rank], [1, 1])
+      assert.notEqual(weekly.rows[0].short_id, next.rows[0].short_id)
+      assert.equal(next.next_cursor, null)
+      const monthly = await ranking('total', 'month')
+      assert.deepEqual([monthly.start_day, monthly.end_day], ['2026-11-01', '2026-11-30'])
+      await login('anon')
+      assert.equal((await ranking('total', 'all')).mine, null)
+      await assert.rejects(ranking('game', 'month', null, weekly.next_cursor), /Cursor does not match/)
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
   await t.test('改公开昵称和开放读权限', async () => {
     await login('anon')
     assert.deepEqual((await scalar('public.get_rankings()')).rows,[])

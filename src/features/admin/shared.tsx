@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { ChevronLeft } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { rpc } from '../../lib/api'
 
@@ -32,6 +33,39 @@ export function QueryProblem({ error, retry }: { error: Error; retry: () => void
 }
 
 export interface QueueRow { queue_time: string; queue_id: string }
+
+export function useMobileQueueDetail() {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const detail = useRef<HTMLDivElement>(null)
+
+  function showDetail(button: HTMLButtonElement) {
+    if (!window.matchMedia('(max-width: 767px)').matches) return
+    trigger.current = button
+    detail.current?.focus({ preventScroll: true })
+    detail.current?.scrollIntoView({ block: 'start' })
+  }
+
+  function returnToQueue() {
+    trigger.current?.focus({ preventScroll: true })
+    trigger.current?.scrollIntoView({ block: 'center' })
+  }
+
+  return { detail, showDetail, returnToQueue }
+}
+
+export function QueueDetail({ label, canReturn, navigation, children }: {
+  label: string
+  canReturn: boolean
+  navigation: ReturnType<typeof useMobileQueueDetail>
+  children: ReactNode
+}) {
+  return <div className="staff-queue-detail" role="region" aria-label={label} tabIndex={-1} ref={navigation.detail}>
+    {canReturn && <button className="secondary staff-detail-back" type="button" onClick={navigation.returnToQueue}>
+      <ChevronLeft size={16} aria-hidden="true" />返回队列
+    </button>}
+    {children}
+  </div>
+}
 
 export function useQueuePager() {
   const [pages, setPages] = useState<QueueRow[]>([])

@@ -9,6 +9,7 @@ import { ReportQueue } from './ReportQueue'
 import { AutoReview } from './AutoReview'
 import { Audit } from './Audit'
 import { FeedbackInbox } from './FeedbackInbox'
+import { UsersDirectory } from './UsersDirectory'
 import { QueryProblem } from './shared'
 import './admin.css'
 
@@ -38,7 +39,10 @@ function Dashboard({ administrator }: { administrator: boolean }) {
     <div className="section-head staff-dashboard-heading"><h1>管理看台</h1>
       <div className="staff-dashboard-actions">
         <time className="home-date">{new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</time>
-        {administrator && <Link className="secondary" to="/admin/feedback">用户反馈</Link>}
+        {administrator && <>
+          <Link className="secondary" to="/admin/users">用户列表</Link>
+          <Link className="secondary" to="/admin/feedback">用户反馈</Link>
+        </>}
       </div>
     </div>
     {overview.error ? <QueryProblem error={overview.error} retry={() => void overview.refetch()} /> :
@@ -62,14 +66,18 @@ export default function AdminPage() {
   return <div className="staff-workspace">
     <nav className="staff-mobile-nav" aria-label="手机站务导航">
       <NavLink end to="/admin">总览</NavLink><NavLink to="/admin/games">时长审核</NavLink>
-      <NavLink to="/admin/reports">内容举报</NavLink>{administrator && <NavLink to="/admin/audit">操作记录</NavLink>}
-      {administrator && <NavLink to="/admin/feedback">用户反馈</NavLink>}
+      <NavLink to="/admin/reports">内容举报</NavLink>{administrator && <>
+        <NavLink to="/admin/users">用户列表</NavLink>
+        <NavLink to="/admin/audit">操作记录</NavLink>
+        <NavLink to="/admin/feedback">用户反馈</NavLink>
+      </>}
     </nav>
     <Routes>
       <Route index element={<Dashboard administrator={administrator} />} />
       <Route path="games" element={<><h1>游戏时长审核</h1><GameQueue key={search} />{administrator && <AutoReview />}</>} />
       <Route path="reports" element={<><h1>内容举报</h1><ReportQueue key={search} /></>} />
       <Route path="audit" element={<><h1>操作记录</h1>{administrator ? <Audit /> : <p>此页面仅对管理员开放。</p>}</>} />
+      <Route path="users" element={<><h1>用户列表</h1>{administrator && user ? <UsersDirectory key={user.id} userId={user.id} /> : <p>此页面仅对管理员开放。</p>}</>} />
       <Route path="feedback" element={<><h1>用户反馈</h1>{administrator ? <FeedbackInbox key={user?.id} userId={user?.id} /> : <p>此页面仅对管理员开放。</p>}</>} />
       <Route path="*" element={<section className="panel"><h1>页面不存在</h1><Link to="/admin">返回管理看台</Link></section>} />
     </Routes>

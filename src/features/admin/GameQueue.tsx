@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ImageIcon } from 'lucide-react'
 import { db, rpc } from '../../lib/api'
 import { useViewer } from '../../app/viewer'
-import { dateTime, DecisionForm, Pager, QueryProblem, time, useQueuePager, useStaffMutation, type QueueRow } from './shared'
+import { dateTime, DecisionForm, Pager, QueryProblem, QueueDetail, time, useMobileQueueDetail, useQueuePager, useStaffMutation, type QueueRow } from './shared'
 
 interface Claim extends QueueRow {
   id: string
@@ -35,6 +35,7 @@ export function GameQueue({ dashboard = false, queueHeader, queueFooter }: { das
   const direct = dashboard ? null : params.get('claim')
   const status = !dashboard && (today || params.has('handled')) ? 'handled' : 'pending'
   const paging = useQueuePager()
+  const mobileDetail = useMobileQueueDetail()
   const [selection, setSelection] = useState<Pick<Claim, 'id' | 'version'> | null>(null)
 
   const queue = useQuery({
@@ -72,7 +73,10 @@ export function GameQueue({ dashboard = false, queueHeader, queueFooter }: { das
         queue.isPending ? <p role="status">正在加载…</p> :
           !queue.data.length ? <p className="staff-empty">暂无{status === 'pending' ? '待审' : '已处理'}申报</p> : <>
             <ul className="staff-queue">{queue.data.map(claim => <li key={claim.id + ':' + claim.version}>
-              <button aria-pressed={selectedId === claim.id && (!selectedVersion || selectedVersion === claim.version)} onClick={() => setSelection(claim)}>
+              <button aria-pressed={selectedId === claim.id && (!selectedVersion || selectedVersion === claim.version)} onClick={event => {
+                setSelection(claim)
+                mobileDetail.showDetail(event.currentTarget)
+              }}>
                 <span className="avatar">{claim.nickname.slice(0, 1)}</span>
                 <span className="staff-row-text"><strong>{claim.nickname}</strong>
                   <small>{claim.usage_day} · {claim.minutes} 分钟 · 第 {claim.version} 版</small>
@@ -85,9 +89,11 @@ export function GameQueue({ dashboard = false, queueHeader, queueFooter }: { das
       {!dashboard && today && <Link to="/admin/reports?today=1">查看今日已处理举报</Link>}
       {queueFooter}
     </section>
-    {detail.error ? <section className="panel"><QueryProblem error={detail.error} retry={() => void detail.refetch()} /></section> :
-      detail.data ? <GameDetail key={detail.data.id + ':' + detail.data.version} claim={detail.data} onDecide={setSelection} /> :
-        <section className="panel"><h2>申报详情</h2><p className="staff-empty">{selectedId ? '正在加载申报…' : '选择一项申报查看截图。'}</p></section>}
+    <QueueDetail label="申报详情" navigation={mobileDetail} canReturn={!!selection}>
+      {detail.error ? <section className="panel"><QueryProblem error={detail.error} retry={() => void detail.refetch()} /></section> :
+        detail.data ? <GameDetail key={detail.data.id + ':' + detail.data.version} claim={detail.data} onDecide={setSelection} /> :
+          <section className="panel"><h2>申报详情</h2><p className="staff-empty">{selectedId ? '正在加载申报…' : '选择一项申报查看截图。'}</p></section>}
+    </QueueDetail>
   </div>
 }
 

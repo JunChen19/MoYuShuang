@@ -46,9 +46,14 @@ try {
     $$;
     create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
   `)
-  for (const migration of ['001_identity', '002_points', '006_games', '007_auto_review']) {
+  for (const migration of ['001_identity', '002_points', '006_games', '007_auto_review', '018_auto_review_settings']) {
     await db.exec(await readFile(new URL('../../supabase/migrations/202612020' + migration + '.sql', import.meta.url), 'utf8'))
   }
+  // PGlite does not load Supabase's safeupdate guard. Inspect the installed RPC for its required WHERE clause.
+  const settingsFunction = await scalar(
+    "select pg_get_functiondef('public.set_auto_review_settings(boolean,integer)'::regprocedure) as value",
+  )
+  assert.match(settingsFunction, /update private\.auto_review_settings set[^;]+\bwhere singleton = true;/i)
   await db.exec(`
     insert into auth.users(id) values ('${admin}'), ('${user}');
     insert into public.profiles values ('${admin}', '站务', 'D0001'), ('${user}', '成员', 'D0002');
@@ -58,6 +63,7 @@ try {
 
   await role('authenticated', user)
   await assert.rejects(() => scalar('select public.get_auto_review_settings() as value'), { code: '42501' })
+  await assert.rejects(() => setting(true, 1), { code: '42501' })
   await assert.rejects(claimTask, { code: '42501' })
   assert.equal((await scalar('select public.get_game_auto_review_status($1) as value', [firstClaim])).status, 'pending')
   await role('service_role')
@@ -67,11 +73,19 @@ try {
   const enabled = await setting(true, 1)
   assert.equal(enabled.version, 2)
   assert.equal(enabled.enabled, true)
+  assert.equal(enabled.updated_by, admin)
   assert.equal((await setting(false, 1)).conflict, true)
+  const unchanged = await setting(true, 2)
+  assert.equal(unchanged.conflict, false)
+  assert.equal(unchanged.version, 2)
+  assert.equal(unchanged.updated_at, enabled.updated_at)
   await role('service_role')
   assert.equal(await claimTask(), null)
 
   await role('postgres')
+  assert.deepEqual((await db.query(
+    'select version, old_enabled, new_enabled, actor_id from private.auto_review_setting_events',
+  )).rows, [{ version: 2, old_enabled: false, new_enabled: true, actor_id: admin }])
   await startNewHour()
   await role('service_role')
   const firstTask = await claimTask()

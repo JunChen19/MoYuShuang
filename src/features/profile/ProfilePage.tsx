@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { Camera } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Avatar, useAvatarVersions } from '../../app/Avatar'
 import { useViewer } from '../../app/viewer'
@@ -37,6 +38,8 @@ function PublicProfileCard({ profile, userId }: { profile: Profile; userId: stri
   const avatarVersions = useAvatarVersions([profile.short_id])
   const [editingAvatar, setEditingAvatar] = useState(false)
   const [avatarSaved, setAvatarSaved] = useState(false)
+  const avatarButton = useRef<HTMLButtonElement>(null)
+  const restoreAvatarFocus = useRef(false)
   const [draft, setDraft] = useState<string | null>(null)
   const nickname = (draft ?? '').trim().normalize()
   const length = countCharacters(nickname)
@@ -58,6 +61,17 @@ function PublicProfileCard({ profile, userId }: { profile: Profile; userId: stri
     },
   })
 
+  useEffect(() => {
+    if (editingAvatar || !restoreAvatarFocus.current) return
+    restoreAvatarFocus.current = false
+    avatarButton.current?.focus()
+  }, [editingAvatar])
+
+  function closeAvatarEditor() {
+    restoreAvatarFocus.current = true
+    setEditingAvatar(false)
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!feedback && !save.isPending) save.mutate(nickname)
@@ -65,26 +79,31 @@ function PublicProfileCard({ profile, userId }: { profile: Profile; userId: stri
 
   return <section className="panel profile-card" aria-label="公开资料">
     <div className="profile-card-head">
-      <Avatar className="avatar profile-avatar" nickname={profile.nickname} shortId={profile.short_id}
-        version={avatarVersions[profile.short_id]} />
+      <button ref={avatarButton} type="button" className="secondary profile-avatar-button" aria-expanded={editingAvatar}
+        aria-controls={editingAvatar ? 'profile-avatar-editor' : undefined}
+        disabled={draft !== null || editingAvatar} onClick={() => {
+          setAvatarSaved(false)
+          setEditingAvatar(true)
+        }}>
+        <span className="profile-avatar-photo">
+          <Avatar className="avatar profile-avatar" nickname={profile.nickname} shortId={profile.short_id}
+            version={avatarVersions[profile.short_id]} />
+          <span className="profile-avatar-camera" aria-hidden="true"><Camera size={15} /></span>
+        </span>
+        更换头像
+      </button>
       <div className="profile-identity">
         <strong>{profile.nickname}</strong>
         <small>公开短号 #{profile.short_id}</small>
+        {draft === null && !editingAvatar && <button type="button" className="secondary profile-nickname-button" onClick={() => {
+          setAvatarSaved(false)
+          save.reset()
+          setDraft(profile.nickname)
+        }}>修改昵称</button>}
       </div>
     </div>
-    {draft === null && !editingAvatar && <div className="profile-actions profile-card-actions">
-      <button type="button" className="secondary" onClick={() => {
-        setAvatarSaved(false)
-        setEditingAvatar(true)
-      }}>更换头像</button>
-      <button type="button" className="secondary" onClick={() => {
-        setAvatarSaved(false)
-        save.reset()
-        setDraft(profile.nickname)
-      }}>修改昵称</button>
-    </div>}
-    {editingAvatar && <AvatarEditor shortId={profile.short_id} onClose={() => setEditingAvatar(false)} onSaved={() => {
-      setEditingAvatar(false)
+    {editingAvatar && <AvatarEditor shortId={profile.short_id} onClose={closeAvatarEditor} onSaved={() => {
+      closeAvatarEditor()
       setAvatarSaved(true)
     }} />}
     {avatarSaved && <small className="profile-avatar-status" role="status">头像已更新。</small>}
