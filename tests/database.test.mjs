@@ -1,0 +1,143 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile, readdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+
+// Supabase supplies these schemas and roles in production. All application DDL below is the real migration set.
+const platform = `
+  create role anon; create role authenticated; create role service_role bypassrls;
+  create schema auth; create schema storage;
+  create table auth.users(id uuid primary key,raw_app_meta_data jsonb,encrypted_password text);
+  create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz);
+  create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+  create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
+  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+  create table storage.objects(bucket_id text,name text,owner_id text,metadata jsonb);
+  alter table storage.objects enable row level security;
+  grant usage on schema public,auth,storage to anon,authenticated,service_role;
+  grant select,insert on storage.objects to authenticated;
+`
+
+test('全量迁移、社区交易、权限与纠错', async t => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const scalar = async (sql, args = []) => (await db.query('select '+sql+' as result',args)).rows[0].result
+  const user = randomUUID(), second = randomUUID(), admin = randomUUID()
+  const login = async (role, id) => {
+    await db.exec('reset role')
+    await scalar("set_config('request.jwt.claims',$1,false)",[JSON.stringify(id ? {sub:id} : {})])
+    if (role !== 'postgres') await db.exec('set role '+role)
+  }
+  await db.exec(platform)
+  const migrations = new URL('../supabase/migrations/',import.meta.url)
+  for (const file of (await readdir(migrations)).filter(f=>f.endsWith('.sql')).sort()) {
+    await db.exec(await readFile(new URL(file,migrations),'utf8'))
+  }
+  for (const id of [user,second,admin]) {
+    await db.query('insert into auth.users(id) values ($1)',[id])
+    await scalar('public.account_ensure_profile($1)',[id])
+  }
+  await db.query("insert into private.member_roles(user_id,role) values ($1,'admin')",[admin])
+
+  await t.test('改公开昵称和开放读权限', async () => {
+    await login('anon')
+    assert.deepEqual((await scalar('public.get_rankings()')).rows,[])
+    await assert.rejects(scalar("public.update_my_nickname('不应改名')"))
+    await login('authenticated',user)
+    await scalar("public.update_my_nickname('正在加载的水母')")
+    assert.equal((await db.query('select nickname from public.profiles where id=$1',[user])).rows[0].nickname,'正在加载的水母')
+    await assert.rejects(scalar('public.admin_overview()'))
+    await assert.rejects(scalar('public.claim_auto_review_task()'))
+  })
+
+  await t.test('发帖、点赞、举报下架及恢复共用一份账本', async () => {
+    await login('authenticated',user)
+    const request = randomUUID()
+    const publish = () => scalar("public.publish_story('午休排班','同事把工位上的绿萝也排进了午休值班表。',$1)",[request])
+    const post = await publish()
+    assert.deepEqual(await publish(),post)
+    await login('authenticated',second)
+    const like = randomUUID()
+    const react = () => scalar('public.set_story_like($1,true,$2)',[post.id,like])
+    await react()
+    assert.equal((await react()).like_count,1)
+    const report = await scalar("public.report_content('story',$1,'请核查内容')",[post.id])
+    assert.equal((await scalar('public.get_rankings()')).rows[0].points,6)
+    await login('authenticated',admin)
+    const removeKey=randomUUID()
+    const remove=()=>scalar("public.admin_review_report($1,1,'remove','审核下架',$2)",[report,removeKey])
+    await remove()
+    await remove()
+    assert.equal(await scalar('public.get_story($1)',[post.id]),null)
+    assert.equal((await scalar('public.get_rankings()')).rows.length,0)
+    await scalar("public.admin_review_report($1,2,'restore','复核恢复',$2)",[report,randomUUID()])
+    assert.equal((await scalar('public.get_rankings()')).rows[0].points,6)
+    await login('authenticated',second)
+    await scalar('public.set_story_like($1,false,$2)',[post.id,randomUUID()])
+    assert.equal((await scalar('public.get_rankings()')).rows[0].points,5)
+  })
+
+  await t.test('聊天重试去重和匿名读', async () => {
+    await login('authenticated',second)
+    const id=randomUUID()
+    const send=()=>scalar("public.chat_send($1,'text','午饭吃什么？',null)",[id])
+    await send()
+    await send()
+    await login('anon')
+    assert.equal((await scalar('public.chat_page()')).messages.length,1)
+    await assert.rejects(send())
+  })
+
+  await t.test('八种公屏表情可发送和读取，拒绝未登记的表情', async () => {
+    const stickers = ['received', 'refill', 'melon', 'nap', 'game_on', 'cheer', 'slacking', 'clock_out']
+    const send = (request, sticker) => scalar("public.chat_send($1,'sticker',null,$2)", [request, sticker])
+    for (const sticker of stickers) {
+      await login('postgres')
+      await db.query("update private.chat_messages set created_at = now() - interval '3 seconds' where author_id = $1", [user])
+      await login('authenticated', user)
+      const request = randomUUID()
+      const receipt = await send(request, sticker)
+      assert.equal(receipt.message.sticker_id, sticker)
+      assert.deepEqual(await send(request, sticker), receipt)
+    }
+    await assert.rejects(send(randomUUID(), 'unregistered'), /消息类型或表情包无效/)
+    await assert.rejects(send(randomUUID(), null), /消息类型或表情包无效/)
+    await login('anon')
+    const page = await scalar('public.chat_page()')
+    assert.deepEqual(page.messages.filter(message => message.kind === 'sticker').map(message => message.sticker_id), stickers)
+  })
+
+  await t.test('私有凭证、验证、单据修订和审核冲销', async () => {
+    await login('authenticated',user)
+    const [path] = await scalar('public.prepare_game_upload($1::jsonb)',[JSON.stringify([{type:'image/png',size:500}])])
+    await db.query("insert into storage.objects values ('game-evidence',$1,$2,$3::jsonb)",[path,user,JSON.stringify({size:500,mimetype:'image/png'})])
+    const args=[66,[path],randomUUID()]
+    const submit=()=>scalar("public.submit_game_claim((now() at time zone 'Asia/Shanghai')::date,$1,$2::text[],$3)",args)
+    await assert.rejects(submit())
+    await assert.rejects(scalar("public.verify_game_object($1,$2,'image/png',500)",[user,path]))
+    await login('service_role')
+    assert.equal(await scalar("public.verify_game_object($1,$2,'image/jpeg',500)",[user,path]),false)
+    assert.equal(await scalar("public.verify_game_object($1,$2,'image/png',500)",[user,path]),true)
+    await login('authenticated',user)
+    const claim=await submit()
+    assert.equal((await submit()).id,claim.id)
+    assert.equal((await scalar('public.my_points_summary()')).game,0)
+    await login('authenticated',second)
+    assert.equal((await db.query('select * from public.game_claims')).rows.length,0)
+    assert.equal((await db.query('select * from storage.objects')).rows.length,0)
+    await login('authenticated',admin)
+    const key=randomUUID()
+    const approve=()=>scalar("public.review_game_claim($1,1,'approve','核对截图',$2)",[claim.id,key])
+    assert.equal((await approve()).points_delta,4)
+    await approve()
+    assert.equal((await scalar("public.get_rankings('total')")).rows[0].points,9)
+    await scalar("public.review_game_claim($1,1,'revoke','时长需更正',$2)",[claim.id,randomUUID()])
+    assert.equal((await scalar("public.get_rankings('total')")).rows[0].points,5)
+    await login('postgres')
+    await db.query("update public.game_claims set decision_at=now()-interval '31 days' where id=$1",[claim.id])
+    await login('service_role')
+    assert.deepEqual(await scalar('public.claim_expired_game_objects()'),[path])
+    await scalar('public.finish_game_object_cleanup($1::text[])',[[path]])
+  })
+})

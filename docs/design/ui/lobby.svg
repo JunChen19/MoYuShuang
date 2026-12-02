@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="968" viewBox="0 0 1440 968" role="img" aria-labelledby="title desc">
+<title id="title">摸鱼爽 · 摸鱼大厅</title><desc id="desc">2026 年 12 月 2 日的大厅。已登录用户待签到，旁边展示签到榜、公屏聊天和吃瓜故事。</desc>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1440" height="968" rx="0" fill="#F6F7F3"/>
+<rect x="0" y="0" width="212" height="968" rx="0" fill="#FAFAF7"/>
+<line x1="212" y1="0" x2="212" y2="968" stroke="#D8DFD8" stroke-width="1"/>
+<g transform="translate(22 24) scale(1)">
+<rect x="0" y="0" width="42" height="42" rx="12" fill="#DFF786"/>
+<path d="M9 20q9-12 20-2l6-4-1 7 1 7-7-4q-11 7-19-3z" fill="#1A2C29" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="15" cy="19" r="1.6" fill="#DFF786" stroke-width="1"/>
+<path d="m24 11 3 4" fill="none" stroke="#1A2C29" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="76" y="55" font-size="27" font-weight="760" fill="#192522">摸鱼爽</text>
+<text x="24" y="118" font-size="14" font-weight="600" fill="#596C63">社区</text>
+<rect x="20" y="139" width="170" height="46" rx="9" fill="#EAEFFE"/>
+<g transform="translate(33 151) scale(0.9166666666666666)">
+<path d="M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z" fill="none" stroke="#244ADE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="169" font-size="16" font-weight="700" fill="#244ADE">摸鱼大厅</text>
+<g transform="translate(33 206) scale(0.9166666666666666)">
+<path d="M4 4h16v12H10l-5 4v-4H4z M8 9h8 M8 12h4" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="224" font-size="16" font-weight="500" fill="#4F6059">公屏聊天</text>
+<g transform="translate(33 261) scale(0.9166666666666666)">
+<path d="M4 4h13v4h3v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M17 8v9 M7 9h6 M7 13h6 M7 17h4" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="279" font-size="16" font-weight="500" fill="#4F6059">吃瓜广场</text>
+<g transform="translate(33 316) scale(0.9166666666666666)">
+<path d="M4 20v-7h4v7z M10 20V5h4v15z M16 20v-11h4v11z" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="334" font-size="16" font-weight="500" fill="#4F6059">排行榜</text>
+<g transform="translate(33 371) scale(0.9166666666666666)">
+<path d="M7 7h10q2 0 3 3l2 7q0 3-3 2l-4-3H9l-4 3q-3 1-3-2l2-7q1-3 3-3z M7 10v4 M5 12h4 M16 11h.2 M18 13h.2" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="389" font-size="16" font-weight="500" fill="#4F6059">游戏时长</text>
+<g transform="translate(33 426) scale(0.9166666666666666)">
+<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-2q1-5 8-5t8 5v2z" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="444" font-size="16" font-weight="500" fill="#4F6059">个人专区</text>
+<line x1="22" y1="855" x2="190" y2="855" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="24" y="877" width="42" height="42" rx="14" fill="#FFE3CF"/>
+<text x="45" y="905.56" font-size="17.22" font-weight="750" fill="#1A2C29" text-anchor="middle">懒</text>
+<text x="78" y="896" font-size="17" font-weight="700" fill="#192522">懒觉王</text>
+<text x="78" y="919" font-size="14" font-weight="400" fill="#4F6059">个人专区</text>
+<g transform="translate(169 889) scale(0.625)">
+<path d="m9 5 7 7-7 7" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="213" y="0" width="1227" height="74" rx="0" fill="#FFFFFF"/>
+<line x1="212" y1="74" x2="1440" y2="74" stroke="#D8DFD8" stroke-width="1"/>
+<g transform="translate(247 26) scale(0.7916666666666666)">
+<path d="M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="278" y="44" font-size="15" font-weight="500" fill="#4F6059">社区  /  摸鱼大厅</text>
+<circle cx="1212" cy="36" r="4" fill="#417F54" stroke-width="1"/>
+<text x="1226" y="42" font-size="14" font-weight="500" fill="#4F6059">公屏已连接</text>
+<line x1="1320" y1="24" x2="1320" y2="48" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="1342" y="17" width="37" height="37" rx="12.333333333333334" fill="#FFE3CF"/>
+<text x="1360.5" y="42.16" font-size="15.17" font-weight="750" fill="#1A2C29" text-anchor="middle">懒</text>
+<g transform="translate(1388 28) scale(0.5833333333333334)">
+<path d="m6 9 6 6 6-6" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="244" y="145" font-size="45" font-weight="750" fill="#192522">摸鱼大厅</text>
+<g transform="translate(1195 120) scale(0.875)">
+<path d="M4 6h16v15H4z M8 3v5 M16 3v5 M4 11h16 M8 15h4" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1226" y="138" font-size="17" font-weight="500" fill="#4F6059">12 月 2 日  ·  星期三</text>
+<rect x="244" y="177" width="722" height="216" rx="17" fill="#244ADE"/>
+<g transform="translate(0 0)">
+<g transform="translate(270 197) scale(0.75)">
+<path d="M4 6h16v15H4z M8 3v5 M16 3v5 M4 11h16 M8 15h4" fill="none" stroke="#DDE7FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="299" y="212" font-size="16" font-weight="650" fill="#F0F4FF">每日签到</text>
+<text x="270" y="270" font-size="37" font-weight="750" fill="#FFFFFF">早班鱼，来签到</text>
+<text x="270" y="309" font-size="17" font-weight="500" fill="#DEE7FF">06:00 开放，已有 5 人打卡</text>
+<rect x="270" y="326" width="132" height="42" rx="8" fill="#DFF786"/>
+<text x="336" y="353" font-size="16" font-weight="700" fill="#182D92" text-anchor="middle">立即签到</text>
+<g transform="translate(647 218) scale(1.03)">
+<path d="M-12 105q37-42 89-40t91 9q54 13 107-8 M-16 119q35-39 90-40t93 7q53 12 110-11 M6 127q53-35 99-29t83 3q42-1 79-18" fill="none" stroke="#8399FF" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="207" cy="26" r="5" fill="none" stroke="#A8BAFF" stroke-width="1.4"/>
+<circle cx="220" cy="12" r="3" fill="none" stroke="#A8BAFF" stroke-width="1.2"/>
+<path d="m8 41 8-2 M-1 51l10-2 M266 34l7-1" fill="none" stroke="#A9B9FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(3 6) scale(0.91)">
+<path d="M21 82q22-40 61-49 63-19 124 19l33-20q13-7 11 5l-8 32 12 31q5 13-6 10l-40-14q-64 38-126 16-32-9-61-30z" fill="#DFF786" stroke="#182D92" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M95 34q7-22 30-28l-2 23 M128 111q12 17 35 18l-8-18" fill="#DFF786" stroke="#182D92" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M71 51q-13 20 2 41 M99 75q15-9 29-6l-12 12z" fill="none" stroke="#182D92" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 82q11 3 18-1" fill="none" stroke="#182D92" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="52" cy="66" r="7" fill="#FFFFFF" stroke="#182D92" stroke-width="2"/>
+<circle cx="50" cy="65" r="2.8" fill="#182D92" stroke-width="1"/>
+<path d="m195 63 13 5 M194 72l14 5 M191 81l13 4 M222 64l14-11 M225 77l12 9" fill="none" stroke="#182D92" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="91" cy="45" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="100" cy="44.280861692093694" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="109" cy="43.73779352278815" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="118" cy="43.50375752009392" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="127" cy="43.636053859761475" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="136" cy="44.102291783844066" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="145" cy="44.7883199879102" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="154" cy="45.52617484153443" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="93" cy="50" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="102" cy="49.280861692093694" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="111" cy="48.73779352278815" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="120" cy="48.50375752009392" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="129" cy="48.636053859761475" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="138" cy="49.102291783844066" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="147" cy="49.7883199879102" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="156" cy="50.52617484153443" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="95" cy="55" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="104" cy="54.280861692093694" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="113" cy="53.73779352278815" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="122" cy="53.50375752009392" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="131" cy="53.636053859761475" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="140" cy="54.102291783844066" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="149" cy="54.7883199879102" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="158" cy="55.52617484153443" r="1.5" fill="#94BD49" stroke-width="1"/>
+</g>
+</g>
+</g>
+<rect x="990" y="177" width="416" height="392" rx="15" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<g transform="translate(1015 201) scale(1)">
+<path d="M4 20v-7h4v7z M10 20V5h4v15z M16 20v-11h4v11z" fill="none" stroke="#244ADE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1050" y="225" font-size="23" font-weight="700" fill="#192522">今日排行榜</text>
+<text x="1381" y="224" font-size="15" font-weight="600" fill="#244ADE" text-anchor="end">历史总榜</text>
+<rect x="1014" y="244" width="368" height="38" rx="8" fill="#F0F2EE"/>
+<rect x="1017" y="247" width="119" height="32" rx="6" fill="#FFFFFF"/>
+<text x="1076" y="269" font-size="15" font-weight="700" fill="#244ADE" text-anchor="middle">签到</text>
+<text x="1198" y="269" font-size="15" font-weight="500" fill="#4F6059" text-anchor="middle">吃瓜</text>
+<text x="1320" y="269" font-size="15" font-weight="500" fill="#4F6059" text-anchor="middle">游戏</text>
+<text x="1015" y="308" font-size="13" font-weight="500" fill="#4F6059">顺位 / 昵称</text>
+<text x="1274" y="308" font-size="13" font-weight="500" fill="#4F6059" text-anchor="middle">签到时间</text>
+<text x="1381" y="308" font-size="13" font-weight="500" fill="#4F6059" text-anchor="end">小鱼干</text>
+<line x1="1014" y1="320" x2="1382" y2="320" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="1014" y="328" width="32" height="28" rx="6" fill="#DFF786"/>
+<text x="1030" y="348" font-size="15" font-weight="700" fill="#192522" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">01</text>
+<text x="1059" y="348" font-size="16" font-weight="550" fill="#192522">带薪如厕的小鲈鱼</text>
+<text x="1274" y="348" font-size="15" font-weight="500" fill="#4F6059" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">06:00:09</text>
+<text x="1381" y="348" font-size="18" font-weight="700" fill="#244ADE" text-anchor="end" font-family="Bahnschrift, Arial, sans-serif">+10</text>
+<line x1="1014" y1="364" x2="1382" y2="364" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="1014" y="372" width="32" height="28" rx="6" fill="#EDF1EB"/>
+<text x="1030" y="392" font-size="15" font-weight="700" fill="#192522" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">02</text>
+<text x="1059" y="392" font-size="16" font-weight="550" fill="#192522">工位寄居蟹</text>
+<text x="1274" y="392" font-size="15" font-weight="500" fill="#4F6059" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">06:00:41</text>
+<text x="1381" y="392" font-size="18" font-weight="700" fill="#192522" text-anchor="end" font-family="Bahnschrift, Arial, sans-serif">+8</text>
+<line x1="1014" y1="408" x2="1382" y2="408" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="1014" y="416" width="32" height="28" rx="6" fill="#EDF1EB"/>
+<text x="1030" y="436" font-size="15" font-weight="700" fill="#192522" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">03</text>
+<text x="1059" y="436" font-size="16" font-weight="550" fill="#192522">摸鱼不打烊</text>
+<text x="1274" y="436" font-size="15" font-weight="500" fill="#4F6059" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">06:01:16</text>
+<text x="1381" y="436" font-size="18" font-weight="700" fill="#192522" text-anchor="end" font-family="Bahnschrift, Arial, sans-serif">+6</text>
+<line x1="1014" y1="452" x2="1382" y2="452" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="1014" y="460" width="32" height="28" rx="6" fill="#EDF1EB"/>
+<text x="1030" y="480" font-size="15" font-weight="700" fill="#192522" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">04</text>
+<text x="1059" y="480" font-size="16" font-weight="550" fill="#192522">咖啡续命水獭</text>
+<text x="1274" y="480" font-size="15" font-weight="500" fill="#4F6059" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">06:02:21</text>
+<text x="1381" y="480" font-size="18" font-weight="700" fill="#192522" text-anchor="end" font-family="Bahnschrift, Arial, sans-serif">+4</text>
+<line x1="1014" y1="496" x2="1382" y2="496" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="1014" y="504" width="32" height="28" rx="6" fill="#EDF1EB"/>
+<text x="1030" y="524" font-size="15" font-weight="700" fill="#192522" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">05</text>
+<text x="1059" y="524" font-size="16" font-weight="550" fill="#192522">装忙的海豹</text>
+<text x="1274" y="524" font-size="15" font-weight="500" fill="#4F6059" text-anchor="middle" font-family="Bahnschrift, Arial, sans-serif">06:04:58</text>
+<text x="1381" y="524" font-size="18" font-weight="700" fill="#192522" text-anchor="end" font-family="Bahnschrift, Arial, sans-serif">+2</text>
+<rect x="244" y="417" width="722" height="511" rx="15" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<g transform="translate(269 443) scale(1.0416666666666667)">
+<path d="M4 4h16v12H10l-5 4v-4H4z M8 9h8 M8 12h4" fill="none" stroke="#244ADE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="306" y="465" font-size="24" font-weight="750" fill="#192522">公屏聊天</text>
+<text x="938" y="462" font-size="15" font-weight="600" fill="#244ADE" text-anchor="end">进入公屏</text>
+<line x1="269" y1="485" x2="941" y2="485" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="269" y="505" width="43" height="43" rx="14.333333333333334" fill="#DBF0E1"/>
+<text x="290.5" y="534.24" font-size="17.63" font-weight="750" fill="#1A2C29" text-anchor="middle">蟹</text>
+<text x="326" y="521" font-size="16" font-weight="700" fill="#192522">工位寄居蟹</text>
+<text x="422" y="521" font-size="14" font-weight="500" fill="#596C63" font-family="Bahnschrift, Arial, sans-serif">06:11</text>
+<rect x="325" y="532" width="173" height="38" rx="8" fill="#F1F4EE"/>
+<text x="339" y="557" font-size="16" font-weight="450" fill="#192522">今天谁抢到头鱼了？</text>
+<rect x="269" y="591" width="43" height="43" rx="14.333333333333334" fill="#E8DFFE"/>
+<text x="290.5" y="620.24" font-size="17.63" font-weight="750" fill="#1A2C29" text-anchor="middle">鲈</text>
+<text x="326" y="607" font-size="16" font-weight="700" fill="#192522">带薪如厕的小鲈鱼</text>
+<text x="485" y="607" font-size="14" font-weight="500" fill="#596C63" font-family="Bahnschrift, Arial, sans-serif">06:16</text>
+<rect x="325" y="619" width="129" height="75" rx="10" fill="#E6EDFF"/>
+<g transform="translate(335 622) scale(0.37)">
+<path d="M21 82q22-40 61-49 63-19 124 19l33-20q13-7 11 5l-8 32 12 31q5 13-6 10l-40-14q-64 38-126 16-32-9-61-30z" fill="#DFF786" stroke="#182D92" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M95 34q7-22 30-28l-2 23 M128 111q12 17 35 18l-8-18" fill="#DFF786" stroke="#182D92" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M71 51q-13 20 2 41 M99 75q15-9 29-6l-12 12z" fill="none" stroke="#182D92" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 82q11 3 18-1" fill="none" stroke="#182D92" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="52" cy="66" r="7" fill="#FFFFFF" stroke="#182D92" stroke-width="2"/>
+<circle cx="50" cy="65" r="2.8" fill="#182D92" stroke-width="1"/>
+<path d="m195 63 13 5 M194 72l14 5 M191 81l13 4 M222 64l14-11 M225 77l12 9" fill="none" stroke="#182D92" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="91" cy="45" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="100" cy="44.280861692093694" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="109" cy="43.73779352278815" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="118" cy="43.50375752009392" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="127" cy="43.636053859761475" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="136" cy="44.102291783844066" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="145" cy="44.7883199879102" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="154" cy="45.52617484153443" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="93" cy="50" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="102" cy="49.280861692093694" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="111" cy="48.73779352278815" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="120" cy="48.50375752009392" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="129" cy="48.636053859761475" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="138" cy="49.102291783844066" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="147" cy="49.7883199879102" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="156" cy="50.52617484153443" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="95" cy="55" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="104" cy="54.280861692093694" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="113" cy="53.73779352278815" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="122" cy="53.50375752009392" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="131" cy="53.636053859761475" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="140" cy="54.102291783844066" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="149" cy="54.7883199879102" r="1.5" fill="#94BD49" stroke-width="1"/>
+<circle cx="158" cy="55.52617484153443" r="1.5" fill="#94BD49" stroke-width="1"/>
+</g>
+<text x="417" y="680" font-size="16" font-weight="750" fill="#182D92" text-anchor="middle">收到</text>
+<rect x="269" y="715" width="43" height="43" rx="14.333333333333334" fill="#F7E891"/>
+<text x="290.5" y="744.24" font-size="17.63" font-weight="750" fill="#1A2C29" text-anchor="middle">獭</text>
+<text x="326" y="731" font-size="16" font-weight="700" fill="#192522">咖啡续命水獭</text>
+<text x="438" y="731" font-size="14" font-weight="500" fill="#596C63" font-family="Bahnschrift, Arial, sans-serif">06:20</text>
+<rect x="325" y="742" width="253" height="38" rx="8" fill="#F1F4EE"/>
+<text x="339" y="767" font-size="16" font-weight="450" fill="#192522">咖啡机亮灯了，我也算开机了。</text>
+<line x1="269" y1="804" x2="941" y2="804" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="269" y="826" width="672" height="75" rx="10" fill="#F8FAF7" stroke="#D8DFD8" stroke-width="1"/>
+<text x="287" y="853" font-size="16" font-weight="450" fill="#4F6059">和大家聊两句…</text>
+<g transform="translate(287 866) scale(0.9166666666666666)">
+<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 13q4 5 8 0 M8 9h.3 M16 9h.3" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="320" y="883" font-size="14" font-weight="500" fill="#4F6059">表情包</text>
+<rect x="846" y="842" width="76" height="43" rx="8" fill="#E2E7E0"/>
+<text x="884" y="869.5" font-size="16" font-weight="700" fill="#526257" text-anchor="middle">发送</text>
+<rect x="990" y="593" width="416" height="335" rx="15" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<g transform="translate(1014 617) scale(1)">
+<path d="M4 4h13v4h3v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M17 8v9 M7 9h6 M7 13h6 M7 17h4" fill="none" stroke="#244ADE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1049" y="641" font-size="24" font-weight="750" fill="#192522">吃瓜广场</text>
+<text x="1381" y="638" font-size="15" font-weight="600" fill="#244ADE" text-anchor="end">去广场</text>
+<line x1="1014" y1="660" x2="1382" y2="660" stroke="#D8DFD8" stroke-width="1"/>
+<text x="1015" y="696" font-size="20" font-weight="700" fill="#192522">饮水机旁的神秘排班表</text>
+<text x="1015" y="727" font-size="15" font-weight="450" fill="#4F6059">有人给绿萝做了份浇水排班，今天轮到我。</text>
+<text x="1015" y="754" font-size="14" font-weight="500" fill="#596C63">装忙的海豹</text>
+<g transform="translate(1327 739) scale(0.7083333333333334)">
+<path d="M12 20 4 13q-5-6 0-9 4-2 8 3 4-5 8-3 5 3 0 9z" fill="none" stroke="#596C63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1379" y="754" font-size="15" font-weight="650" fill="#4F6059" text-anchor="end">12</text>
+<line x1="1014" y1="776" x2="1382" y2="776" stroke="#D8DFD8" stroke-width="1"/>
+<text x="1015" y="813" font-size="20" font-weight="700" fill="#192522">早会提前结束的那五分钟</text>
+<text x="1015" y="844" font-size="15" font-weight="450" fill="#4F6059">大家盯着空出来的日历，谁都没敢先站起来。</text>
+<text x="1015" y="873" font-size="14" font-weight="500" fill="#596C63">摸鱼不打烊</text>
+<g transform="translate(1327 859) scale(0.7083333333333334)">
+<path d="M12 20 4 13q-5-6 0-9 4-2 8 3 4-5 8-3 5 3 0 9z" fill="none" stroke="#596C63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1379" y="873" font-size="15" font-weight="650" fill="#4F6059" text-anchor="end">8</text>
+</g></svg>

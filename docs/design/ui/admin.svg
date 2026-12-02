@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="968" viewBox="0 0 1440 968" role="img" aria-labelledby="title desc">
+<title id="title">摸鱼爽 · 管理看台</title><desc id="desc">管理员在游戏时长审核队列中核对一份 66 分钟的申报。右侧缩略图是已裁剪的虚构示意。</desc>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1440" height="968" rx="0" fill="#F6F7F3"/>
+<rect x="0" y="0" width="212" height="968" rx="0" fill="#1A2C29"/>
+<g transform="translate(22 24) scale(1)">
+<rect x="0" y="0" width="42" height="42" rx="12" fill="#DFF786"/>
+<path d="M9 20q9-12 20-2l6-4-1 7 1 7-7-4q-11 7-19-3z" fill="#1A2C29" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="15" cy="19" r="1.6" fill="#DFF786" stroke-width="1"/>
+<path d="m24 11 3 4" fill="none" stroke="#1A2C29" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="76" y="55" font-size="27" font-weight="760" fill="#FFFFFF">摸鱼爽</text>
+<line x1="21" y1="92" x2="191" y2="92" stroke="#3D5048" stroke-width="1"/>
+<text x="25" y="123" font-size="14" font-weight="600" fill="#B2C2B6">站务工作区</text>
+<rect x="20" y="145" width="170" height="46" rx="9" fill="#34453A"/>
+<g transform="translate(33 157) scale(0.9166666666666666)">
+<path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" fill="none" stroke="#DFF786" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="175" font-size="16" font-weight="700" fill="#DFF786">管理看台</text>
+<g transform="translate(33 212) scale(0.9166666666666666)">
+<path d="M3 4h18v16H3z M6 9l2 2 3-4 M13 9h5 M6 15h12" fill="none" stroke="#D8E0D9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="230" font-size="16" font-weight="500" fill="#D8E0D9">游戏时长审核</text>
+<g transform="translate(33 267) scale(0.9166666666666666)">
+<path d="M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0" fill="none" stroke="#D8E0D9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="285" font-size="16" font-weight="500" fill="#D8E0D9">内容举报</text>
+<g transform="translate(33 322) scale(0.9166666666666666)">
+<path d="M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2" fill="none" stroke="#D8E0D9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="70" y="340" font-size="16" font-weight="500" fill="#D8E0D9">操作记录</text>
+<line x1="22" y1="845" x2="190" y2="845" stroke="#3D5048" stroke-width="1"/>
+<rect x="24" y="875" width="42" height="42" rx="14" fill="#DFF786"/>
+<text x="45" y="903.56" font-size="17.22" font-weight="750" fill="#1A2C29" text-anchor="middle">藻</text>
+<text x="77" y="894" font-size="16" font-weight="700" fill="#FFFFFF">海藻值班员</text>
+<text x="77" y="918" font-size="14" font-weight="550" fill="#C2CEC4">管理员</text>
+<rect x="212" y="0" width="1228" height="74" rx="0" fill="#FFFFFF"/>
+<line x1="212" y1="74" x2="1440" y2="74" stroke="#D8DFD8" stroke-width="1"/>
+<g transform="translate(245 26) scale(0.8333333333333334)">
+<path d="m12 3 8 3v6q-1 6-8 9-7-3-8-9V6z M8 12l3 3 5-6" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="278" y="44" font-size="15" font-weight="500" fill="#4F6059">站务  /  管理看台</text>
+<text x="1404" y="44" font-size="15" font-weight="500" fill="#4F6059" text-anchor="end">社区时间   2026-12-02  15:30</text>
+<text x="244" y="146" font-size="45" font-weight="750" fill="#192522">管理看台</text>
+<text x="1404" y="138" font-size="17" font-weight="500" fill="#4F6059" text-anchor="end">12 月 2 日  ·  星期三</text>
+<rect x="244" y="178" width="370" height="115" rx="14" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="264" y="200" width="43" height="43" rx="12" fill="#EAEFFE"/>
+<g transform="translate(275 210) scale(0.9166666666666666)">
+<path d="M7 7h10q2 0 3 3l2 7q0 3-3 2l-4-3H9l-4 3q-3 1-3-2l2-7q1-3 3-3z M7 10v4 M5 12h4 M16 11h.2 M18 13h.2" fill="none" stroke="#1A2C29" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="323" y="218" font-size="18" font-weight="650" fill="#192522">待审时长</text>
+<text x="323" y="256" font-size="15" font-weight="450" fill="#4F6059">等待核对游戏截图</text>
+<text x="593" y="247" font-size="49" font-weight="750" fill="#192522" text-anchor="end" font-family="Bahnschrift, Arial, sans-serif">03</text>
+<rect x="636" y="178" width="370" height="115" rx="14" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="656" y="200" width="43" height="43" rx="12" fill="#FFE3CF"/>
+<g transform="translate(667 210) scale(0.9166666666666666)">
+<path d="M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0" fill="none" stroke="#1A2C29" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="715" y="218" font-size="18" font-weight="650" fill="#192522">待处理举报</text>
+<text x="715" y="256" font-size="15" font-weight="450" fill="#4F6059">涉及公屏和吃瓜内容</text>
+<text x="985" y="247" font-size="49" font-weight="750" fill="#192522" text-anchor="end" font-family="Bahnschrift, Arial, sans-serif">02</text>
+<rect x="1028" y="178" width="378" height="115" rx="14" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="1048" y="200" width="43" height="43" rx="12" fill="#DBF0E1"/>
+<g transform="translate(1059 210) scale(0.9166666666666666)">
+<path d="m4 12 5 5L20 6" fill="none" stroke="#1A2C29" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1107" y="218" font-size="18" font-weight="650" fill="#192522">今日已处理</text>
+<text x="1107" y="256" font-size="15" font-weight="450" fill="#4F6059">时长审核与举报合计</text>
+<text x="1385" y="247" font-size="49" font-weight="750" fill="#192522" text-anchor="end" font-family="Bahnschrift, Arial, sans-serif">07</text>
+<rect x="244" y="319" width="525" height="609" rx="15" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<text x="268" y="362" font-size="24" font-weight="750" fill="#192522">待办队列</text>
+<g transform="translate(666 341) scale(0.75)">
+<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v6l4 2" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="744" y="355" font-size="13" font-weight="550" fill="#4F6059" text-anchor="end">最早优先</text>
+<line x1="268" y1="382" x2="745" y2="382" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="268" y="401" width="476" height="46" rx="8" fill="#F0F2EE"/>
+<rect x="271" y="404" width="232" height="40" rx="6" fill="#FFFFFF"/>
+<text x="387" y="429" font-size="16" font-weight="700" fill="#244ADE" text-anchor="middle">游戏时长  3</text>
+<text x="622" y="429" font-size="16" font-weight="550" fill="#4F6059" text-anchor="middle">内容举报  2</text>
+<rect x="268" y="471" width="476" height="96" rx="10" fill="#EDF1FF" stroke="#A9B8F5" stroke-width="1"/>
+<rect x="269" y="485" width="4" height="67" rx="2" fill="#244ADE"/>
+<rect x="285" y="488" width="38" height="38" rx="12.666666666666666" fill="#FFE3CF"/>
+<text x="304" y="513.84" font-size="15.579999999999998" font-weight="750" fill="#1A2C29" text-anchor="middle">懒</text>
+<text x="337" y="507" font-size="18" font-weight="700" fill="#192522">懒觉王</text>
+<text x="337" y="538" font-size="15" font-weight="500" fill="#4F6059">12 月 2 日  ·  66 分钟</text>
+<text x="727" y="507" font-size="15" font-weight="550" fill="#4F6059" text-anchor="end">14:10</text>
+<g transform="translate(711 524) scale(0.5833333333333334)">
+<path d="m9 5 7 7-7 7" fill="none" stroke="#244ADE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="268" y="579" width="476" height="96" rx="10" fill="#FCFDFB" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="285" y="596" width="38" height="38" rx="12.666666666666666" fill="#DBF0E1"/>
+<text x="304" y="621.84" font-size="15.579999999999998" font-weight="750" fill="#1A2C29" text-anchor="middle">蟹</text>
+<text x="337" y="615" font-size="18" font-weight="700" fill="#192522">工位寄居蟹</text>
+<text x="337" y="646" font-size="15" font-weight="500" fill="#4F6059">12 月 2 日  ·  45 分钟</text>
+<text x="727" y="615" font-size="15" font-weight="550" fill="#4F6059" text-anchor="end">14:22</text>
+<g transform="translate(711 632) scale(0.5833333333333334)">
+<path d="m9 5 7 7-7 7" fill="none" stroke="#596C63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="268" y="687" width="476" height="96" rx="10" fill="#FCFDFB" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="285" y="704" width="38" height="38" rx="12.666666666666666" fill="#F7E891"/>
+<text x="304" y="729.84" font-size="15.579999999999998" font-weight="750" fill="#1A2C29" text-anchor="middle">獭</text>
+<text x="337" y="723" font-size="18" font-weight="700" fill="#192522">咖啡续命水獭</text>
+<text x="337" y="754" font-size="15" font-weight="500" fill="#4F6059">12 月 2 日  ·  83 分钟</text>
+<text x="727" y="723" font-size="15" font-weight="550" fill="#4F6059" text-anchor="end">15:02</text>
+<g transform="translate(711 740) scale(0.5833333333333334)">
+<path d="m9 5 7 7-7 7" fill="none" stroke="#596C63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g aria-label="仅管理员可更改游戏自动审核">
+<rect x="268" y="802" width="476" height="102" rx="11" fill="#ECF1E9" stroke="#D8DFD8"/>
+<text x="284" y="831" font-size="18" font-weight="700" fill="#192522">游戏自动审核</text>
+<text x="412" y="830" font-size="13" font-weight="550" fill="#4F6059">仅管理员</text>
+<text x="671" y="830" text-anchor="end" font-size="14" font-weight="600" fill="#4F6059">已关闭</text>
+<rect x="685" y="811" width="44" height="25" rx="12.5" fill="#617165"/><circle cx="698" cy="823.5" r="9" fill="#FFFFFF"/>
+<text x="284" y="859" font-size="15" font-weight="500" fill="#192522">开启后每小时整点核对截图，疑项留给人工。</text>
+<text x="284" y="884" font-size="14" font-weight="500" fill="#4F6059">当前由人工审核游戏时长。内容举报始终由人工处理。</text>
+</g>
+<rect x="790" y="319" width="616" height="609" rx="15" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<text x="815" y="362" font-size="24" font-weight="750" fill="#192522">申报详情</text>
+<rect x="1328" y="338" width="52" height="25" rx="6" fill="#F7E891"/>
+<text x="1354" y="355" font-size="13" font-weight="600" fill="#1A2C29" text-anchor="middle">待审</text>
+<line x1="814" y1="382" x2="1381" y2="382" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="815" y="402" width="43" height="43" rx="14.333333333333334" fill="#FFE3CF"/>
+<text x="836.5" y="431.24" font-size="17.63" font-weight="750" fill="#1A2C29" text-anchor="middle">懒</text>
+<text x="873" y="421" font-size="18" font-weight="700" fill="#192522">懒觉王</text>
+<text x="873" y="446" font-size="15" font-weight="500" fill="#4F6059">使用日期  12 月 2 日     ·     提交时间  14:10</text>
+<rect x="815" y="469" width="565" height="81" rx="10" fill="#F3F5F1"/>
+<text x="834" y="494" font-size="14" font-weight="550" fill="#4F6059">自报时长</text>
+<text x="834" y="530" font-size="23" font-weight="750" fill="#192522">1 小时 06 分钟</text>
+<line x1="1071" y1="485" x2="1071" y2="535" stroke="#CBD3CA" stroke-width="1"/>
+<text x="1093" y="494" font-size="14" font-weight="550" fill="#4F6059">通过后入账</text>
+<text x="1093" y="530" font-size="24" font-weight="750" fill="#244ADE">4 个小鱼干</text>
+<g transform="translate(815 572) scale(0.7083333333333334)">
+<path d="M6 10h12v10H6z M8 10V7a4 4 0 0 1 8 0v3 M12 14v2" fill="none" stroke="#4F6059" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="842" y="587" font-size="17" font-weight="650" fill="#192522">屏幕时间凭证</text>
+<text x="1380" y="585" font-size="14" font-weight="500" fill="#4F6059" text-anchor="end">私密附件</text>
+<rect x="815" y="601" width="565" height="132" rx="9" fill="#ECF0E9" stroke="#D8DFD8" stroke-width="1"/>
+<rect x="835" y="615" width="524" height="105" rx="7" fill="#FFFFFF"/>
+<text x="855" y="644" font-size="16" font-weight="650" fill="#192522">屏幕使用时间</text>
+<text x="1337" y="643" font-size="14" font-weight="500" fill="#4F6059" text-anchor="end">12 月 2 日</text>
+<line x1="853" y1="654" x2="1336" y2="654" stroke="#D8DFD8" stroke-width="1"/>
+<text x="854" y="681" font-size="15" font-weight="650" fill="#192522">游戏 A</text>
+<rect x="932" y="670" width="211" height="10" rx="5" fill="#ACBDF7"/>
+<text x="1337" y="681" font-size="15" font-weight="600" fill="#4F6059" text-anchor="end">46 分钟</text>
+<text x="854" y="705" font-size="15" font-weight="650" fill="#192522">游戏 B</text>
+<rect x="932" y="694" width="93" height="10" rx="5" fill="#B9D69A"/>
+<text x="1337" y="705" font-size="15" font-weight="600" fill="#4F6059" text-anchor="end">20 分钟</text>
+<text x="815" y="766" font-size="15" font-weight="450" fill="#4F6059">核对日期及游戏分类，仅统计可辨认的游戏时长。</text>
+<line x1="815" y1="792" x2="1380" y2="792" stroke="#D8DFD8" stroke-width="1"/>
+<text x="815" y="820" font-size="15" font-weight="550" fill="#192522">通过后，4 个小鱼干归入 12 月 2 日游戏榜和历史总榜。</text>
+<rect x="815" y="850" width="137" height="47" rx="8" fill="#FFFFFF" stroke="#D8DFD8" stroke-width="1"/>
+<text x="883.5" y="878.5" font-size="15" font-weight="650" fill="#192522" text-anchor="middle">驳回并说明</text>
+<rect x="1159" y="850" width="221" height="47" rx="8" fill="#244ADE"/>
+<text x="1269.5" y="879.5" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">通过并入账 4 个小鱼干</text>
+</g></svg>

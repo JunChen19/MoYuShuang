@@ -1,0 +1,64 @@
+.identity-page {
+  width: min(100%, 480px);
+  margin-inline: auto;
+  display: grid;
+  gap: 1rem;
+}
+
+.identity-banner {
+  border-radius: 1rem;
+  background: #284bdc;
+  color: #fff;
+  padding: 1.5rem;
+}
+
+.identity-banner strong {
+  font-size: 1.5rem;
+}
+
+.identity-banner p {
+  margin-block: 0.5rem 0;
+  color: #eff4ff;
+}
+
+.identity-form,
+.identity-group {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.identity-form {
+  gap: 1.4rem;
+}
+
+.identity-group label {
+  font-weight: 650;
+}
+
+.identity-password {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.identity-password > input {
+  width: 100%;
+  min-width: 0;
+}
+
+.identity-link {
+  border: 0;
+  background: transparent;
+  color: #244ade;
+  font: inherit;
+  font-weight: 650;
+  white-space: nowrap;
+  min-height: 44px;
+  padding-inline: 0.5rem;
+  cursor: pointer;
+}
+
+.identity-switch {
+  display: block;
+  margin: 0.75rem auto 0;
+}

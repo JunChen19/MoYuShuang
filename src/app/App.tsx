@@ -1,0 +1,30 @@
+import { lazy, Suspense } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { Layout } from './Layout'
+import { Home } from './Home'
+import Chat from '../features/chat/ChatPage'
+import Stories from '../features/stories/StoriesPage'
+import Rankings from '../features/rankings/RankingsPage'
+
+const Login = lazy(() => import('../features/identity/LoginPage'))
+const Profile = lazy(() => import('../features/profile/ProfilePage'))
+const Game = lazy(() => import('../features/game-time/GamePage'))
+const Admin = lazy(() => import('../features/admin/AdminPage'))
+
+export function App() {
+  return <Suspense fallback={<div className="route-loading" role="status">正在加载…</div>}>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Home />} />
+        <Route path="chat" element={<Chat />} />
+        <Route path="stories/*" element={<Stories />} />
+        <Route path="rankings" element={<Rankings />} />
+        <Route path="game-time" element={<Game />} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="login" element={<Login />} />
+        <Route path="admin/*" element={<Admin />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  </Suspense>
+}

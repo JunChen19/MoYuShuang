@@ -1,0 +1,64 @@
+.checkin-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 224px;
+  padding: clamp(19px, 2.5vw, 30px);
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(112deg, #2547df 0%, #3059ec 100%);
+}
+
+.checkin-content { position: relative; z-index: 1; }
+.checkin-fish {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  width: min(45%, 312px);
+  pointer-events: none;
+}
+
+.checkin-card h2 {
+  margin: 13px 0 10px;
+  font-size: clamp(1.62rem, 3vw, 2.32rem);
+  line-height: 1.18;
+}
+
+.checkin-card p { margin-bottom: 13px; color: #eef2ff; }
+.checkin-label, .checkin-receipt, .checkin-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.checkin-label { font-weight: 650; }
+.checkin-receipt strong { color: #e4fb94; }
+.checkin-countdown span, .checkin-receipt time { font-variant-numeric: tabular-nums; }
+.checkin-countdown span { margin-left: 7px; font-weight: 750; }
+
+.checkin-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 132px;
+  padding: 8px 17px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #dff786;
+  color: #192d87;
+  font-weight: 750;
+}
+.checkin-action:not(:disabled):hover { background: #eeffb2; }
+.checkin-action:focus-visible { outline-color: #fff; }
+.checkin-actions > span { color: #eef2ff; font-size: .8rem; }
+.checkin-card .checkin-error { margin: 10px 0 0; font-size: .9rem; }
+
+@media (max-width: 1099px) {
+  .checkin-fish { opacity: .55; }
+  .checkin-actions { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 767px) {
+  .checkin-card { min-height: 198px; border-radius: 13px; }
+}

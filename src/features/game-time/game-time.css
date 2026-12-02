@@ -1,0 +1,160 @@
+.game-page {
+  max-width: 38rem;
+  margin-inline: auto;
+  display: grid;
+  gap: 1rem;
+}
+
+.game-page h1,
+.game-page h2,
+.game-page p {
+  margin-block: 0;
+}
+
+.game-page h2,
+.game-form legend {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.game-back {
+  justify-self: start;
+}
+
+.game-section,
+.game-form,
+.game-status {
+  display: grid;
+  gap: .65rem;
+}
+
+.game-form {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  gap: .85rem;
+}
+
+.game-form legend {
+  margin-block-end: .55rem;
+}
+
+.game-date,
+.game-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .65rem;
+}
+
+.game-date,
+.game-duration label {
+  font-weight: 650;
+}
+
+.game-duration {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.game-duration .field {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  white-space: nowrap;
+}
+
+.game-duration input {
+  width: 100%;
+  min-width: 0;
+}
+
+.game-evidence {
+  list-style: none;
+  display: grid;
+  gap: .6rem;
+  margin: 0;
+  padding: 0;
+}
+
+.game-evidence-card {
+  border: 1px solid #d8dfd8;
+  border-radius: .6rem;
+  overflow: hidden;
+  background: #e9eee5;
+  padding: .55rem;
+}
+
+.game-evidence-card img {
+  display: block;
+  width: 100%;
+  max-height: 18rem;
+  object-fit: contain;
+  border-radius: .35rem;
+  background: #fff;
+}
+
+.game-evidence-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.game-evidence-actions button,
+.game-evidence-actions a,
+.game-picker {
+  color: #244ade;
+}
+
+.game-upload-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem .7rem;
+  margin-block-start: .45rem;
+  font-size: .88rem;
+  color: #4f6059;
+}
+
+.game-upload-status [data-state="sending"],
+.game-upload-status button {
+  color: #244ade;
+}
+
+.game-upload-status [data-state="uploaded"] {
+  color: #2d623b;
+}
+
+.game-upload-status [data-state="failed"] {
+  color: #a52828;
+}
+
+.game-picker {
+  display: grid;
+  gap: .35rem;
+  font-weight: 650;
+}
+
+.game-picker input {
+  max-width: 100%;
+  font: inherit;
+}
+
+.game-estimate {
+  border-radius: .65rem;
+  background: #eaf0ff;
+  color: #192522;
+  padding: .9rem;
+  display: grid;
+  gap: .35rem;
+}
+
+.game-estimate strong {
+  color: #244ade;
+  font-size: clamp(1.3rem, 6vw, 1.9rem);
+}

@@ -1,0 +1,173 @@
+.rankings-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.rankings-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .75rem;
+}
+
+.rankings-section-header h1,
+.rankings-section-header h2,
+.rankings-my h2 {
+  margin: 0;
+}
+
+.rankings-section-header small {
+  text-align: right;
+}
+
+.rankings-date {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+
+.rankings-date input {
+  font: inherit;
+  max-width: 100%;
+}
+
+.rankings-switch {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .25rem;
+  border: 1px solid #dbe4db;
+  background: #edf2eb;
+  border-radius: 16px;
+  padding: .3rem;
+}
+
+.rankings-switch button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 11px;
+  padding: .25rem;
+  color: #192522;
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.rankings-switch button[aria-pressed="true"] {
+  color: #fff;
+  background: #244ade;
+}
+
+.rankings-my {
+  border-radius: 20px;
+  padding: 1rem;
+  background: #244ade;
+  color: #fff;
+}
+
+.rankings-my h2 {
+  color: #eff3ff;
+  font-size: 1rem;
+}
+
+.rankings-my-values {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .75rem;
+}
+
+.rankings-my-values strong {
+  font-size: clamp(1.2rem, 6vw, 1.875rem);
+}
+
+.rankings-my-values strong + strong,
+.rankings-my-values a {
+  color: #dff786;
+}
+
+.rankings-my p {
+  margin: .45rem 0 0;
+}
+
+.rankings-panel {
+  min-width: 0;
+}
+
+.rankings-panel h2 {
+  font-size: clamp(1.05rem, 5vw, 1.45rem);
+}
+
+.rankings-home h2 {
+  font-size: 1.05rem;
+}
+
+.rankings-home a {
+  white-space: nowrap;
+}
+
+.rankings-list-header {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .75rem 0 .45rem;
+  font-size: .85rem;
+}
+
+.rankings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rankings-list li {
+  display: grid;
+  grid-template-columns: minmax(2rem, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .55rem;
+  border-top: 1px solid #e3eae3;
+  min-height: 3.75rem;
+  padding: .45rem 0;
+}
+
+.rankings-position,
+.rankings-points {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.2rem;
+  font-weight: 720;
+}
+
+.rankings-points,
+.rankings-position[data-leading="true"] {
+  color: #244ade;
+}
+
+.rankings-person {
+  overflow-wrap: anywhere;
+}
+
+.rankings-person small {
+  display: block;
+  margin-top: .2rem;
+}
+
+.rankings-more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .75rem;
+  margin-top: .75rem;
+}
+
+.rankings-more button {
+  cursor: pointer;
+  font: inherit;
+  min-height: 44px;
+}
+
+.rankings-empty {
+  padding-block: .75rem;
+  text-align: center;
+}
