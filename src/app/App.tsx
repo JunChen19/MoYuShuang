@@ -1,11 +1,13 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { GameTabs } from './GameTabs'
 import { Layout } from './Layout'
 import { Home } from './Home'
 import Chat from '../features/chat/ChatPage'
 import Stories from '../features/stories/StoriesPage'
 import Rankings from '../features/rankings/RankingsPage'
 
+const Fishing = lazy(() => import('../features/fishing/FishingPage'))
 const Gomoku = lazy(() => import('../features/gomoku/GomokuPage'))
 const Login = lazy(() => import('../features/identity/LoginPage'))
 const Profile = lazy(() => import('../features/profile/ProfilePage'))
@@ -20,7 +22,10 @@ export function App() {
         <Route path="chat" element={<Chat />} />
         <Route path="stories/*" element={<Stories />} />
         <Route path="rankings" element={<Rankings />} />
-        <Route path="games" element={<Gomoku />} />
+        <Route path="games" element={<GameTabs />}>
+          <Route index element={<Gomoku />} />
+          <Route path="fishing" element={<Fishing />} />
+        </Route>
         <Route path="game-time" element={<Game />} />
         <Route path="profile" element={<Profile />} />
         <Route path="login" element={<Login />} />
