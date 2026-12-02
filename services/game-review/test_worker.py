@@ -2,14 +2,15 @@ import io
 import os
 import shutil
 import unittest
+import urllib.request
 from datetime import date
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from PIL import Image, ImageDraw, ImageFont
 
 from rules import Line, ManualReview, lines_from_tsv, normalize, review
-from worker import LeaseUnavailable, RetryTask, process, recognize
+from worker import Gateway, LeaseUnavailable, RetryTask, process, recognize
 
 DAY = date(2026, 12, 1)
 
@@ -93,6 +94,29 @@ class FakeGateway:
 
 class WorkerTest(unittest.TestCase):
     task = {"id": "test", "lease_token": "lease", "rule_version": 1, "usage_day": DAY.isoformat(), "minutes": 66}
+
+    def test_publishable_key_is_sent_only_to_edge_gateway(self):
+        origin = "http://127.0.0.1:55431"
+        edge = origin + "/functions/v1/game-review-worker"
+        path = "/storage/v1/object/sign/game-evidence/abc/def.png?token=fixture"
+        for key in ("", "test-publishable-key"):
+            with self.subTest(key=key):
+                gateway = Gateway(edge, "s" * 32, key)
+                gateway.opener = MagicMock()
+                response = gateway.opener.open.return_value.__enter__.return_value
+                response.read.return_value = b'{"task":null}'
+                response.read1.side_effect = [b"image", b""]
+                self.assertEqual(gateway.send("claim"), {"task": None})
+                request = gateway.opener.open.call_args.args[0]
+                self.assertEqual(request.full_url, edge)
+                self.assertEqual(request.get_header("Apikey"), key or None)
+                self.assertEqual(gateway.image(path), b"image")
+                gateway.opener.open.assert_called_with(origin + path, timeout=8)
+
+    def test_loopback_ignores_system_proxy(self):
+        with patch("urllib.request.getproxies", return_value={"http": "http://proxy.example:8080"}):
+            gateway = Gateway("http://127.0.0.1:55431/functions/v1/game-review-worker", "s" * 32)
+        self.assertFalse(any(isinstance(handler, urllib.request.ProxyHandler) for handler in gateway.opener.handlers))
 
     def test_submit_only_structured_result(self):
         gateway = FakeGateway(b"one", b"two")

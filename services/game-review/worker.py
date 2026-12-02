@@ -46,10 +46,11 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
 
 
 class Gateway:
-    def __init__(self, url, secret):
+    def __init__(self, url, secret, publishable_key=""):
         parsed = urlsplit(url)
+        loopback = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
         if parsed.username or parsed.password or (
-            parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"})
+            parsed.scheme != "https" and not (parsed.scheme == "http" and loopback)
         ):
             raise SystemExit("GAME_REVIEW_WORKER_URL must point to HTTPS or a local HTTP gateway")
         if parsed.path != "/functions/v1/game-review-worker" or parsed.query or parsed.fragment:
@@ -59,14 +60,20 @@ class Gateway:
         self.url = url
         self.origin = parsed.scheme + "://" + parsed.netloc
         self.secret = secret
-        self.opener = urllib.request.build_opener(NoRedirects())
+        self.publishable_key = publishable_key
+        # Loopback requests must stay local even when the host has a system HTTP proxy.
+        proxy_handlers = [urllib.request.ProxyHandler({})] if loopback else []
+        self.opener = urllib.request.build_opener(NoRedirects(), *proxy_handlers)
 
     def send(self, action, **data):
         payload = json.dumps({"action": action, **data}).encode()
-        request = urllib.request.Request(self.url, payload, {
+        headers = {
             "Content-Type": "application/json",
             "X-Game-Review-Key": self.secret,
-        })
+        }
+        if self.publishable_key:
+            headers["apikey"] = self.publishable_key
+        request = urllib.request.Request(self.url, payload, headers)
         try:
             with self.opener.open(request, timeout=10) as response:
                 return json.loads(response.read(32768))
@@ -117,7 +124,8 @@ def recognize(data):
     env["OMP_THREAD_LIMIT"] = "2"
     try:
         result = subprocess.run(
-            [os.environ.get("TESSERACT_COMMAND", "tesseract"), "stdin", "stdout", "-l", "chi_sim+eng", "--psm", "6", "tsv"],
+            [os.environ.get("TESSERACT_COMMAND", "tesseract"), "stdin", "stdout",
+             "-l", "chi_sim+eng", "--psm", "6", "-c", "tessedit_create_tsv=1"],
             input=clean.getvalue(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=20, check=True, env=env,
         )
@@ -153,7 +161,11 @@ def process(gateway, task):
 
 
 def main():
-    gateway = Gateway(os.environ.get("GAME_REVIEW_WORKER_URL", ""), os.environ.get("GAME_REVIEW_WORKER_SECRET", ""))
+    gateway = Gateway(
+        os.environ.get("GAME_REVIEW_WORKER_URL", ""),
+        os.environ.get("GAME_REVIEW_WORKER_SECRET", ""),
+        os.environ.get("SUPABASE_PUBLISHABLE_KEY", ""),
+    )
     while True:
         try:
             task = gateway.send("claim")["task"]

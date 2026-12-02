@@ -14,9 +14,12 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -26,20 +29,45 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
+          name: pages-dist
           path: dist
+          if-no-files-found: error
+          include-hidden-files: true
 
-  deploy:
-    if: github.ref == 'refs/heads/main'
+  publish:
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      contents: write
       pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
-        id: deployment
+      - uses: actions/checkout@v6
+        with:
+          ref: gh-pages
+          path: pages-branch
+      - uses: actions/download-artifact@v5
+        with:
+          name: pages-dist
+          path: pages-dist
+      - name: Update the publishing branch
+        shell: bash
+        run: |
+          test -s pages-dist/index.html
+          git -C pages-branch rm --quiet -r --ignore-unmatch .
+          cp -a pages-dist/. pages-branch/
+          touch pages-branch/.nojekyll
+          git -C pages-branch add --all
+          if git -C pages-branch diff --cached --quiet; then
+            echo 'Publishing branch already contains this build.'
+          else
+            git -C pages-branch -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Publish ${GITHUB_SHA}"
+            git -C pages-branch push origin HEAD:refs/heads/gh-pages
+          fi
+      - name: Request the GitHub Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds" --jq '{status, url}'

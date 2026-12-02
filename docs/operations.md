@@ -48,7 +48,9 @@
 
 ### 前端
 
-在仓库 Settings → Pages 中将发布源设置为 GitHub Actions。推送到 `main` 会自动触发 `Deploy GitHub Pages` 工作流，也可在 Actions 中选择 `main` 手动触发。工作流用 Node.js 24 和 `npm ci` 安装锁定的依赖，构建并上传 `dist/`。[GitHub Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+仓库 Settings → Pages 的发布源为 Deploy from a branch，分支选 `gh-pages`，目录选 `/(root)`。推送到 `main` 会触发 `Deploy GitHub Pages` 工作流，也可在 Actions 中选择 `main` 手动触发。工作流使用 Node.js 24 和 `npm ci` 安装锁定的依赖，把生成的 `dist/` 与 `.nojekyll` 同步到 `gh-pages`，通过普通提交保留分支历史。[GitHub Pages 分支发布](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+工作流用默认 `GITHUB_TOKEN` 推送发布分支，然后通过 Pages API 显式请求构建。即使产物和当前分支一致，工作流仍会发出请求，便于重试。发布状态见 Actions 中 GitHub 生成的 `pages build and deployment` 记录。[Pages 构建请求 API](https://docs.github.com/en/rest/pages/pages#request-a-github-pages-build)
 
 如需切换前端连接的 Supabase 项目，在 Settings → Secrets and variables → Actions → Variables 中设置仓库变量 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_PUBLISHABLE_KEY`。缺省时使用源码中的远程项目 URL 和公开 key。
 

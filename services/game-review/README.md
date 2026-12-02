@@ -16,7 +16,7 @@
    ```
 3. 在 Edge Function 和私有 worker 上通过密钥管理器写入同一随机 `GAME_REVIEW_WORKER_SECRET`，建议至少 32 字节随机熵。Edge Function 由 Supabase 注入服务身份。它验证专用密钥并提供领取任务、签发对象链接和提交结论三项操作。截图签名有效期为 30 秒，只签发当前领取的私有原图。生产环境使用 HTTPS 并关闭包含查询字符串和请求头的访问日志。
 4. 在项目控制的私有主机安装 Python 3.10+、Tesseract 5 和 `eng`、`chi_sim` 语言包，确认 `tesseract --list-langs` 能列出两种语言。使用 `python -m pip install -r services/game-review/requirements.txt` 安装图像解码依赖。
-5. 将 `GAME_REVIEW_WORKER_URL` 设为项目 API 网关的 `/functions/v1/game-review-worker` 完整 HTTPS 地址。开发环境允许本机 HTTP。Tesseract 非默认位置时，设置 `TESSERACT_COMMAND`。运行 `python services/game-review/worker.py`，使用服务管理器在进程退出时重启。
+5. 将 `GAME_REVIEW_WORKER_URL` 设为项目 API 网关的 `/functions/v1/game-review-worker` 完整 HTTPS 地址。开发环境允许本机 HTTP。如果 API 网关要求 `apikey`，可在 worker 设置 `SUPABASE_PUBLISHABLE_KEY` 为项目公钥。worker 仅在请求 Edge 网关时发送该请求头，下载私有截图时使用短时签名链接。Tesseract 非默认位置时，设置 `TESSERACT_COMMAND`。运行 `python services/game-review/worker.py`，使用服务管理器在进程退出时重启。
 
 私有 worker 的环境只需要专用密钥和 API 网关地址。原图在内存解码，OCR 通过标准输入和输出运行，审计记录只保留任务标识、规则版本、分钟合计和原因分类。任务租约为三分钟，失败最多处理三次，耗尽后交给人工。工作进程重启后，过期租约会自动回收。
 
