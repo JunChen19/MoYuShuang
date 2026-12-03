@@ -7,6 +7,7 @@ import Chat from '../features/chat/ChatPage'
 import Stories from '../features/stories/StoriesPage'
 import Rankings from '../features/rankings/RankingsPage'
 
+const Carpet = lazy(() => import('../features/carpet/CarpetPage'))
 const DeepSea = lazy(() => import('../features/deep-sea/DeepSeaPage'))
 const Fishing = lazy(() => import('../features/fishing/FishingPage'))
 const Gomoku = lazy(() => import('../features/gomoku/GomokuPage'))
@@ -27,6 +28,7 @@ export function App() {
           <Route index element={<Gomoku />} />
           <Route path="fishing" element={<Fishing />} />
           <Route path="deep-sea" element={<DeepSea />} />
+          <Route path="carpet" element={<Carpet />} />
         </Route>
         <Route path="game-time" element={<Game />} />
         <Route path="profile" element={<Profile />} />
