@@ -4,6 +4,7 @@ import { useViewer } from '../../app/viewer'
 import Angling from './Angling'
 import Collection from './Collection'
 import FishArt from './FishArt'
+import { useCloudCollection } from './cloud-collection'
 import { FISH, useFishery } from './model'
 import './fishing.css'
 
@@ -25,6 +26,7 @@ export default function FishingPage() {
 function Fishery({owner}: {owner:string}) {
   const fishery = useFishery(owner)
   const {save, capacity, ready} = fishery
+  const collection = useCloudCollection(owner === 'guest' ? undefined : owner, ready || fishery.loadError, save.seen)
   const [tab, setTab] = useState<Panel>('dock')
   const [working, setWorking] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -42,7 +44,8 @@ function Fishery({owner}: {owner:string}) {
     </header>
     <nav className="fishery-nav" aria-label="渔场导航">{panels.map(({id,title,icon:Icon}) =>
       <button key={id} type="button" aria-pressed={tab===id} onClick={()=>{setTab(id);setFeedback('')}}><Icon size={17}/>{title}</button>)}</nav>
-    {!ready && fishery.loadError ? <div role="alert">无法读取本机存档，请检查浏览器存储设置。 <button className="secondary" onClick={fishery.retryLoad}>重新读取</button></div>
+    {tab === 'catalog' ? <Collection fishery={fishery} tab={tab} collection={collection} />
+      : !ready && fishery.loadError ? <div role="alert">无法读取本机存档，请检查浏览器存储设置。 <button className="secondary" onClick={fishery.retryLoad}>重新读取</button></div>
       : !ready ? <p role="status">正在读取本机鱼缸…</p> : tab === 'dock' ? <>
       {pending && <section className="fishery-catch" aria-label="本次渔获">
         <div className="fishery-specimen"><FishArt fish={pending}/></div>
@@ -53,8 +56,8 @@ function Fishery({owner}: {owner:string}) {
         </div></div>
       </section>}
       <Angling rod={save.rod} blocked={working || Boolean(pending)} onCatch={id=>void act(()=>fishery.catchFish(id),'渔获已保存。')}/>
-    </> : <Collection fishery={fishery} tab={tab}/>}
+    </> : <Collection fishery={fishery} tab={tab} collection={collection}/>}
     <p className="fishery-feedback" role="status">{feedback}</p>
-    <small className="fishery-save">进度保存在当前浏览器，游客与登录账号分别存档。鱼币用于渔场商店。</small>
+    <small className="fishery-save">鱼币、鱼缸与钓获次数保存在当前浏览器。登录可跨设备同步发现的鱼种。</small>
   </section>
 }

@@ -21,13 +21,15 @@ const periods = {
 } as const
 
 type PointsBoard = keyof typeof boards
-type Board = PointsBoard | 'gomoku'
+type GameBoard = 'gomoku' | 'fishing'
+type Board = PointsBoard | GameBoard
 const boardLabels: Record<Board, string> = {
   total: boards.total.title,
   checkin: boards.checkin.title,
   story: boards.story.title,
   game: boards.game.title,
   gomoku: '五子棋',
+  fishing: '钓鱼收藏',
 }
 const boardKeys = Object.keys(boardLabels) as Board[]
 
@@ -42,6 +44,7 @@ type RankingCursor = {
 }
 type PublicPlayer = { nickname: string; short_id: string }
 type GomokuRankingRow = PublicPlayer & { best: number }
+type FishingRankingRow = PublicPlayer & { points: number; species_count: number }
 type RankingListRow = PublicPlayer & { rank: number; points: number; details?: string }
 type RankingRow = PublicPlayer & {
   rank: number
@@ -118,30 +121,41 @@ function PointsRankingList({ board, rows, period }: { board: PointsBoard; rows: 
   }))} />
 }
 
-function GomokuRanking() {
+async function readGameRanking(board: GameBoard): Promise<RankingListRow[]> {
+  const players = board === 'gomoku'
+    ? (await rpc<GomokuRankingRow[]>('gomoku_rankings')).map(player => ({ ...player, points: player.best }))
+    : (await rpc<FishingRankingRow[]>('fishing_rankings')).map(player => ({
+      ...player, details: `已收藏 ${player.species_count} / 24 种`,
+    }))
+  players.sort((a, b) => b.points - a.points || a.short_id.localeCompare(b.short_id))
+  let rank = 0
+  return players.map((player, index) => {
+    if (!index || player.points !== players[index - 1].points) rank = index + 1
+    return { ...player, rank }
+  })
+}
+
+function GameRanking({ board }: { board: GameBoard }) {
+  const fishing = board === 'fishing'
   const query = useQuery({
-    queryKey: ['rankings', 'gomoku'],
-    queryFn: () => rpc<GomokuRankingRow[]>('gomoku_rankings'),
-    select: players => {
-      const ordered = [...players].sort((a, b) => b.best - a.best || a.short_id.localeCompare(b.short_id))
-      let rank = 0
-      return ordered.map((player, index) => {
-        if (index === 0 || player.best !== ordered[index - 1].best) rank = index + 1
-        return { ...player, rank, points: player.best }
-      })
-    },
+    queryKey: ['rankings', board],
+    queryFn: () => readGameRanking(board),
   })
 
   return (
     <section className="panel rankings-panel">
       <div className="rankings-section-header">
-        <h2>五子棋历史最高连胜榜</h2>
+        <h2>{fishing ? '钓鱼收藏榜' : '五子棋历史最高连胜榜'}</h2>
+        <Link to={fishing ? '/games/fishing' : '/games'}>{fishing ? '去钓鱼' : '去对弈'}</Link>
       </div>
+      <p className="muted">{fishing
+        ? '每种鱼首次计入云图鉴时得分。普通 1 分，稀有 3 分，史诗 5 分，传说 10 分。集齐 24 种共 100 分。'
+        : '登录后战胜 AI 即可上榜，按历史最高连胜排名。'}</p>
       {query.isPending && <p className="muted" role="status">正在加载榜单…</p>}
       {query.isError && (
         <p className="notice" role="alert">榜单加载失败。 <button onClick={() => void query.refetch()}>重试</button></p>
       )}
-      {query.data && <RankingList metric="最高连胜（局）" rows={query.data} />}
+      {query.data && <RankingList metric={fishing ? '收藏分' : '最高连胜（局）'} rows={query.data} />}
     </section>
   )
 }
@@ -179,7 +193,8 @@ export default function RankingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedBoard = searchParams.get('board')
   const board = boardKeys.find(key => key === requestedBoard) ?? 'total'
-  const pointsBoard = board === 'gomoku' ? 'total' : board
+  const isPointsBoard = board !== 'gomoku' && board !== 'fishing'
+  const pointsBoard = isPointsBoard ? board : 'total'
   const [period, setPeriod] = useState<Period>('all')
   const [day, setDay] = useState<string | null>(null)
   const [selection, setSelection] = useState(0)
@@ -188,7 +203,7 @@ export default function RankingsPage() {
   const query = useInfiniteQuery({
     queryKey: ['rankings', board, period, rankingDay, user?.id ?? null, selection],
     queryFn: ({ pageParam }) => readRankings(pointsBoard, period, rankingDay, pageParam, 20),
-    enabled: board !== 'gomoku',
+    enabled: isPointsBoard,
     initialPageParam: null as RankingCursor | null,
     getNextPageParam: last => last.next_cursor ?? undefined,
   })
@@ -220,7 +235,7 @@ export default function RankingsPage() {
         ))}
       </div>
 
-      {board === 'gomoku' ? <GomokuRanking /> : (
+      {!isPointsBoard ? <GameRanking board={board} /> : (
         <>
           <div className="rankings-filters">
             <div className="rankings-switch" role="group" aria-label="统计周期">
