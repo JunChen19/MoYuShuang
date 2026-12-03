@@ -258,8 +258,13 @@ export default function ChatPage() {
               <span>{STICKERS[draft.sticker].label}</span>
               <button type="button" className="chat-remove" aria-label="取消选择表情包" disabled={sending}
                 onClick={() => changeDraft({ text: draft.text, sticker: null })}>×</button></div>
-            : <textarea aria-label="消息正文" rows={1} placeholder="说点什么…" value={draft.text}
-              disabled={sending} onChange={event => changeDraft({ text: event.target.value, sticker: null })} />}
+            : <textarea aria-label="消息正文" rows={1} placeholder="说点什么…（Enter 发送，Shift+Enter 换行）" value={draft.text}
+              disabled={sending} onChange={event => changeDraft({ text: event.target.value, sticker: null })}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+                event.preventDefault()
+                event.currentTarget.form?.requestSubmit()
+              }} />}
           {user || loading
             ? <button className="primary" disabled={loading || !validDraft || sending}>
               {sending ? '发送中…' : sendError ? '重试发送' : '发送'}</button>
