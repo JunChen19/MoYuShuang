@@ -48,7 +48,7 @@
 }
 
 .rankings-board-switch {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .rankings-switch button {
@@ -189,4 +189,8 @@
 .rankings-empty {
   padding-block: .75rem;
   text-align: center;
+}
+
+@media (max-width: 600px) {
+  .rankings-board-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

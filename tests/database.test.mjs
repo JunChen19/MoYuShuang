@@ -136,6 +136,48 @@ test('全量迁移、社区交易、权限与纠错', async t => {
     }
   })
 
+  await t.test('钓鱼收藏只合并本人图鉴，鱼种去重并按服务端白名单计分', async () => {
+    const sync = ids => scalar('public.fishing_sync_collection($1::text[])', [ids])
+    const rankings = () => scalar('public.fishing_rankings()')
+
+    await login('anon')
+    assert.deepEqual(await rankings(), [])
+    await assert.rejects(sync(['goldfish']), /permission denied/)
+
+    await login('authenticated', user)
+    const initial = ['goldfish', 'koi', 'moon', 'rainbow']
+    const discovered = [...initial].sort()
+    assert.deepEqual(await sync([...initial, 'goldfish']), discovered)
+    assert.deepEqual(await sync(initial), discovered)
+    assert.deepEqual(await sync([]), discovered)
+    for (const invalid of [null, ['golden', 'unknown'], [null], Array(25).fill('koi')]) {
+      await assert.rejects(sync(invalid), /无效鱼种/)
+    }
+    await assert.rejects(scalar("public.fishing_sync_collection(array[['goldfish'],['koi']])"), /无效鱼种/)
+    assert.deepEqual(await sync([]), discovered)
+    await assert.rejects(db.query('select * from private.fishing_collection'), /permission denied/)
+    assert.equal((await scalar('public.my_points_summary()')).game, 0)
+    assert.deepEqual((await rankings()).map(({points, species_count}) => [points, species_count]), [[19, 4]])
+
+    await login('authenticated', second)
+    assert.deepEqual(await sync([]), [])
+    assert.deepEqual(await sync(['golden']), ['golden'])
+    await login('authenticated', user)
+    assert.deepEqual(await sync([]), discovered)
+    const allSpecies = [
+      'goldfish', 'minnow', 'guppy', 'bluegill', 'perch', 'carp', 'bubble',
+      'koi', 'betta', 'glass', 'butterfly', 'angelfish', 'cherry',
+      'moon', 'flame', 'phantom', 'royal', 'clown', 'mint', 'aurora',
+      'rainbow', 'golden', 'cyber', 'star',
+    ]
+    assert.deepEqual(await sync(allSpecies), [...allSpecies].sort())
+    await login('anon')
+    const publicRankings = await rankings()
+    assert.deepEqual(publicRankings.map(({points, species_count}) => [points, species_count]), [[100, 24], [10, 1]])
+    assert.deepEqual(Object.keys(publicRankings[0]).sort(), ['nickname', 'points', 'short_id', 'species_count'])
+    await login('postgres')
+  })
+
   await t.test('四个榜单按上海自然周期统计，并列与翻页使用同一周期', async () => {
     await db.exec('begin')
     try {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFisheryAction as apply, canBuy, drawFish, FISH, newFishery } from '../src/features/fishing/model.ts'
+import { applyFisheryAction as apply, canBuy, collectionScore, discoveredFish, drawFish, FISH, newFishery } from '../src/features/fishing/model.ts'
 
 const catchFish = (save, id) => apply(save, { type: 'catch', id, revision: save.revision })
 const resolveCatch = (save, type) => apply(save, { type, token: save.pending.token })
@@ -68,4 +68,13 @@ test('图鉴收录 24 个唯一鱼种，升级鱼竿提高高阶鱼种概率', t
   assert.equal(drawFish(0).rarity, '史诗')
   assert.equal(drawFish(1).rarity, '史诗')
   assert.equal(drawFish(2).rarity, '传说')
+})
+
+test('合并图鉴时每种鱼只计一次，且不改写本机钓获次数', () => {
+  const seen = { goldfish: 7, koi: 2, mint: 0, unknown: 3 }
+  const discoveries = discoveredFish(seen, ['goldfish', 'star', 'star', 'unknown'])
+  assert.deepEqual(discoveries, ['goldfish', 'koi', 'star'])
+  assert.deepEqual(seen, { goldfish: 7, koi: 2, mint: 0, unknown: 3 })
+  assert.equal(collectionScore(['goldfish', 'koi', 'star', 'star']), 14)
+  assert.equal(collectionScore(FISH.map(fish => fish.id)), 100)
 })

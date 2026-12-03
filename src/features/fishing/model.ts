@@ -61,6 +61,18 @@ const fishById = new Map(FISH.map(fish => [fish.id, fish]))
 const fishGroups = (['普通', '稀有', '史诗', '传说'] as const)
   .map(rarity => FISH.filter(fish => fish.rarity === rarity))
 
+export function discoveredFish(seen: Record<string, number>, cloud: string[] = []) {
+  const remote = new Set(cloud)
+  return FISH.filter(fish => (seen[fish.id] ?? 0) > 0 || remote.has(fish.id)).map(fish => fish.id)
+}
+
+const rarityPoints: Record<Fish['rarity'], number> = { 普通: 1, 稀有: 3, 史诗: 5, 传说: 10 }
+
+export function collectionScore(ids: string[]) {
+  const found = new Set(ids)
+  return FISH.reduce((score, fish) => score + (found.has(fish.id) ? rarityPoints[fish.rarity] : 0), 0)
+}
+
 export function drawFish(rod: number): Fish {
   const [rare, epic, legendary] = [[.72, .94, .99], [.56, .88, .97], [.41, .81, .95]][rod]
     ?? [.72, .94, .99]

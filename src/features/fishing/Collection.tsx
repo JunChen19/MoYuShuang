@@ -1,11 +1,14 @@
 import { useState, type CSSProperties } from 'react'
 import { Castle, Check, Coins, FishSymbol, FishingRod, Lamp, Maximize2, Shell, Sprout } from 'lucide-react'
-import { canBuy, FISH, SHOP } from './model'
+import { Link } from 'react-router-dom'
+import { canBuy, collectionScore, FISH, SHOP } from './model'
 import type { Fish, useFishery } from './model'
+import type { useCloudCollection } from './cloud-collection'
 import FishArt from './FishArt'
 import './fishing-collection.css'
 
 type Fishery = ReturnType<typeof useFishery>
+type CloudCollection = ReturnType<typeof useCloudCollection>
 type Tab = 'tank' | 'shop' | 'catalog'
 
 const fishById = new Map(FISH.map(fish => [fish.id, fish]))
@@ -155,25 +158,40 @@ function Shop({ fishery }: { fishery: Fishery }) {
   )
 }
 
-function Catalog({ fishery }: { fishery: Fishery }) {
+const syncLabel: Record<CloudCollection['status'], string> = {
+  local: '登录后可跨设备同步发现的鱼种。',
+  syncing: '正在同步云图鉴…',
+  offline: '当前离线，联网后自动同步。',
+  error: '云图鉴同步失败，发现记录已保存在本机。',
+  synced: '云图鉴已同步。',
+}
+
+function Catalog({ fishery, collection }: { fishery: Fishery; collection: CloudCollection }) {
   const { seen } = fishery.save
-  const discovered = FISH.filter(fish => (seen[fish.id] ?? 0) > 0).length
+  const discovered = new Set(collection.discoveries)
   return (
     <section className="fishing-collection" aria-labelledby="fish-catalog-title">
       <div className="fish-collection-heading">
         <div><h2 id="fish-catalog-title">鱼类图鉴</h2><p>钓到鱼后会点亮对应的图鉴。</p></div>
-        <span className="fish-collection-count">已发现 {discovered} / {FISH.length}</span>
+        <span className="fish-collection-count">已发现 {discovered.size} / {FISH.length}</span>
+      </div>
+      <div className="fish-catalog-sync">
+        <span role="status">{syncLabel[collection.status]}</span>
+        {collection.status === 'error' && <button type="button" className="fish-collection-button" onClick={collection.retry}>重试同步</button>}
+        {collection.status !== 'local' && <strong>已同步积分 {collectionScore(collection.confirmed)}</strong>}
+        <Link to="/rankings?board=fishing">钓鱼收藏榜</Link>
       </div>
       <ul className="fish-catalog-grid">
         {FISH.map(fish => {
           const catches = seen[fish.id] ?? 0
+          const found = discovered.has(fish.id)
           return (
-            <li className="fish-catalog-card" key={fish.id} data-discovered={catches > 0} data-rarity={fish.rarity}>
+            <li className="fish-catalog-card" key={fish.id} data-discovered={found} data-rarity={fish.rarity}>
               <div className="fish-catalog-art"><FishArt fish={fish} /></div>
               <div className="fish-catalog-caption">
                 <Rarity rarity={fish.rarity} />
-                <h3>{catches ? fish.name : '未发现'}</h3>
-                {catches > 0 && <><p>{fish.description}</p><small>钓获 {catches} 次</small></>}
+                <h3>{found ? fish.name : '未发现'}</h3>
+                {found && <><p>{fish.description}</p><small>{catches > 0 ? `本机钓获 ${catches} 次` : '云图鉴已发现'}</small></>}
               </div>
             </li>
           )
@@ -183,8 +201,8 @@ function Catalog({ fishery }: { fishery: Fishery }) {
   )
 }
 
-export default function Collection({ fishery, tab }: { fishery: Fishery; tab: Tab }) {
+export default function Collection({ fishery, tab, collection }: { fishery: Fishery; tab: Tab; collection: CloudCollection }) {
   if (tab === 'tank') return <Tank fishery={fishery} />
   if (tab === 'shop') return <Shop fishery={fishery} />
-  return <Catalog fishery={fishery} />
+  return <Catalog fishery={fishery} collection={collection} />
 }

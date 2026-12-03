@@ -415,3 +415,15 @@
   .fish-aquarium-swimmer .fish-art-tail,
   .fish-aquarium-bubbles i { animation: none; }
 }
+
+.fish-catalog-sync {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: .85rem;
+}
+.fish-catalog-sync strong { color: var(--ink); }
+.fish-catalog-sync a { font-weight: 700; }
