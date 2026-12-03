@@ -58,7 +58,9 @@ function layers(patternId: string) {
     const index = Math.floor(random() * SIZE)
     debris[index] = .54 + random() * .46
   }
-  return { dirt, debris }
+  const totalDirt = dirt.reduce((sum, cell) => sum + cell, 0)
+  const totalDebris = debris.reduce((sum, cell) => sum + cell, 0)
+  return { dirt, debris, totalDirt, totalDebris }
 }
 
 const patterns = new Set(PATTERNS.map(pattern => pattern.id))
@@ -80,12 +82,22 @@ export function isCarpetState(value: unknown): value is CarpetState {
 
 export function progress(state: CarpetState) {
   const original = initial.get(state.patternId)!
-  const sum = (layer: number[]) => layer.reduce((a, b) => a + b, 0)
-  const dirt = Math.max(0, 1 - sum(state.dirt) / sum(original.dirt))
-  const debris = Math.max(0, 1 - sum(state.debris) / sum(original.debris))
-  const foam = 1 - sum(state.foam) / SIZE
-  const wet = 1 - sum(state.wet) / SIZE
-  const residualDebris = state.debris.reduce((count, value) => count + Number(value > 0), 0)
+  let totalDirt = 0
+  let totalDebris = 0
+  let totalFoam = 0
+  let totalWet = 0
+  let residualDebris = 0
+  for (let i = 0; i < SIZE; i++) {
+    totalDirt += state.dirt[i]
+    totalDebris += state.debris[i]
+    totalFoam += state.foam[i]
+    totalWet += state.wet[i]
+    if (state.debris[i] > 0) residualDebris++
+  }
+  const dirt = Math.max(0, 1 - totalDirt / original.totalDirt)
+  const debris = Math.max(0, 1 - totalDebris / original.totalDebris)
+  const foam = 1 - totalFoam / SIZE
+  const wet = 1 - totalWet / SIZE
   const complete = [dirt, foam, wet].every(value => value >= CLEAN_THRESHOLD)
     && (debris >= CLEAN_THRESHOLD || residualDebris <= 1)
   const weighted = .15 * debris + dirt * (.55 + .15 * foam + .15 * wet)

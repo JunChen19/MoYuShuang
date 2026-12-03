@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { GRID_HEIGHT, GRID_WIDTH, TOOL_RADIUS, type CarpetState, type Tool } from './model'
-import { createCarpetStage, createCarpetTexture, type SurfacePoint } from './carpet-stage'
+import { createCarpetStage, createCarpetTexture, onCarpet, type SurfacePoint } from './carpet-stage'
 import './carpet-scene.css'
 
 type Props = {
@@ -37,9 +37,14 @@ function createCleaningSound() {
   gain.connect(audio.destination)
   noise.start()
   motor.start()
+  let previousTool: Tool | undefined
+  let previousPlaying = false
 
   return {
     set(tool: Tool, playing: boolean) {
+      if (previousTool === tool && previousPlaying === playing) return
+      previousTool = tool
+      previousPlaying = playing
       if (playing && audio.state === 'suspended') void audio.resume().catch(() => {})
       const [frequency, engine, volume] = tone[tool]
       const now = audio.currentTime
@@ -66,18 +71,25 @@ export default function CarpetScene({ carpet, tool, muted, onStroke }: Props) {
   const stage = useRef<ReturnType<typeof createCarpetStage> | null>(null)
   const artwork = useRef<ReturnType<typeof createCarpetTexture> | null>(null)
   const sound = useRef<ReturnType<typeof createCleaningSound> | null>(null)
+  const soundActive = useRef(false)
   const keyboardPoint = useRef(center)
   const keyboardDown = useRef(false)
   const contact = useRef<Contact | null>(null)
   const handlers = useRef({ onStroke, tool, muted })
   const [fallback, setFallback] = useState(false)
-  const [fallbackPoint, setFallbackPoint] = useState<SurfacePoint | null>(null)
+  const [flatTool, setFlatTool] = useState({ point: { x: -.14, y: .78 }, aiming: false, pressed: false })
 
   useEffect(() => {
     handlers.current = { onStroke, tool, muted }
-    stage.current?.chooseTool(tool)
-    if (muted) sound.current?.set(tool, false)
   }, [onStroke, tool, muted])
+
+  useEffect(() => {
+    stage.current?.chooseTool(tool)
+  }, [tool])
+
+  useEffect(() => {
+    sound.current?.set(tool, soundActive.current && !muted)
+  }, [tool, muted])
 
   useEffect(() => {
     function pause() {
@@ -90,6 +102,7 @@ export default function CarpetScene({ carpet, tool, muted, onStroke }: Props) {
         if (surface?.hasPointerCapture(stroke.pointer)) surface.releasePointerCapture(stroke.pointer)
       }
       keyboardDown.current = false
+      soundActive.current = false
       sound.current?.set(handlers.current.tool, false)
       stage.current?.place(null, false)
     }
@@ -161,6 +174,7 @@ export default function CarpetScene({ carpet, tool, muted, onStroke }: Props) {
 
   function playing(active: boolean, allowNew = false) {
     const { tool: currentTool, muted: quiet } = handlers.current
+    soundActive.current = active
     if (active && allowNew && !quiet && !sound.current) {
       try {
         sound.current = createCleaningSound()
@@ -172,14 +186,16 @@ export default function CarpetScene({ carpet, tool, muted, onStroke }: Props) {
   }
 
   function show(point: SurfacePoint | null, active: boolean) {
-    if (fallback) setFallbackPoint(point)
+    if (fallback) setFlatTool(previous => ({ point: point ?? previous.point, aiming: onCarpet(point), pressed: active }))
     else stage.current?.place(point, active)
   }
 
   function target(clientX: number, clientY: number) {
     if (!fallback) return stage.current?.hit(clientX, clientY) ?? null
+    const frame = canvas.current?.getBoundingClientRect()
     const bounds = fallbackCanvas.current?.getBoundingClientRect()
-    if (!bounds || clientX < bounds.left || clientX > bounds.right || clientY < bounds.top || clientY > bounds.bottom) return null
+    if (!frame || !bounds?.width || !bounds.height || clientX < frame.left || clientX > frame.right
+      || clientY < frame.top || clientY > frame.bottom) return null
     return { x: (clientX - bounds.left) / bounds.width, y: (clientY - bounds.top) / bounds.height }
   }
 
@@ -197,16 +213,17 @@ export default function CarpetScene({ carpet, tool, muted, onStroke }: Props) {
     if (contact.current || event.button !== 0) return
     const point = target(event.clientX, event.clientY)
     if (!point) return
+    const clean = onCarpet(point) ? point : null
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     const hold = window.setInterval(() => {
       const stroke = contact.current
       if (stroke?.fresh && !stroke.frame) flush()
     }, 100)
-    contact.current = { pointer: event.pointerId, last: point, fresh: point, frame: 0, hold }
-    keyboardPoint.current = point
-    show(point, true)
-    playing(true, true)
+    contact.current = { pointer: event.pointerId, last: clean, fresh: clean, frame: 0, hold }
+    if (clean) keyboardPoint.current = clean
+    show(point, Boolean(clean))
+    playing(Boolean(clean), true)
     flush()
   }
 
@@ -218,10 +235,11 @@ export default function CarpetScene({ carpet, tool, muted, onStroke }: Props) {
       return
     }
     if (stroke.pointer !== event.pointerId) return
-    if (point) keyboardPoint.current = point
-    show(point, Boolean(point))
-    playing(Boolean(point))
-    if (!point) {
+    const clean = onCarpet(point)
+    if (clean) keyboardPoint.current = point
+    show(point, clean)
+    playing(clean, true)
+    if (!clean) {
       if (stroke.frame) {
         cancelAnimationFrame(stroke.frame)
         flush()
@@ -291,12 +309,15 @@ export default function CarpetScene({ carpet, tool, muted, onStroke }: Props) {
       <canvas ref={canvas} className="carpet-workroom-webgl" aria-hidden="true" />
       {fallback && <div className="carpet-workroom-flat">
         <canvas ref={fallbackCanvas} width={512} height={624} aria-hidden="true" />
-        {fallbackPoint && <i className="carpet-workroom-aim" aria-hidden="true" style={{
-          left: `${fallbackPoint.x * 100}%`,
-          top: `${fallbackPoint.y * 100}%`,
+        {flatTool.aiming && <i className="carpet-workroom-aim" aria-hidden="true" style={{
+          left: `${flatTool.point.x * 100}%`,
+          top: `${flatTool.point.y * 100}%`,
           width: `${TOOL_RADIUS[tool] * 200}%`,
           height: `${TOOL_RADIUS[tool] * GRID_WIDTH / GRID_HEIGHT * 200}%`,
         }} />}
+        <i className="carpet-workroom-flat-tool" data-tool={tool} data-pressed={flatTool.pressed} aria-hidden="true" style={{
+          left: `${flatTool.point.x * 100}%`, top: `${flatTool.point.y * 100}%`,
+        }} />
       </div>}
     </div>
     <p className="carpet-workroom-hint" id={description}>在毯面拖动工具。键盘可用方向键移动，按空格清洁。</p>

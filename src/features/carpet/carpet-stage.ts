@@ -3,6 +3,9 @@ import { GRID_HEIGHT, GRID_WIDTH, TOOL_RADIUS, type CarpetState, type Tool } fro
 import { drawPattern } from './patterns'
 
 export type SurfacePoint = { x: number; y: number }
+export function onCarpet(point: SurfacePoint | null): point is SurfacePoint {
+  return point !== null && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1
+}
 const rugWidth = 3.65
 const rugLength = 4.4
 const pileHeight = .127
@@ -30,82 +33,138 @@ function grain(seed: number) {
   return ((Math.imul(seed ^ (seed >>> 13), 1597334677) >>> 0) % 65521) / 65521
 }
 
+type Rectangle = { left: number; top: number; right: number; bottom: number }
+const cellWidth = textureWidth / GRID_WIDTH
+const cellHeight = textureHeight / GRID_HEIGHT
+// A changed grid cell can affect adjacent pixels through texture smoothing or bubble halos.
+const paintMargin = 10
+const cellArtwork = Array.from({ length: GRID_WIDTH * GRID_HEIGHT }, (_, i) => ({
+  variation: grain(i * 397),
+  noise: grain(i * 73 + 11),
+  x: (i % GRID_WIDTH + grain(i * 11 + 1)) * cellWidth,
+  y: (Math.floor(i / GRID_WIDTH) + grain(i * 173 + 3)) * cellHeight,
+}))
+
 export function createCarpetTexture() {
   const pattern = canvas(textureWidth, textureHeight)
   const surface = canvas(textureWidth, textureHeight)
-  const layers = canvas(GRID_WIDTH, GRID_HEIGHT)
+  const wash = canvas(GRID_WIDTH, GRID_HEIGHT)
+  const bubbles = canvas(GRID_WIDTH, GRID_HEIGHT)
   const paint = context(surface)
-  const layer = context(layers)
-  const pixels = layer.createImageData(GRID_WIDTH, GRID_HEIGHT)
-  let lastPattern: string | undefined
+  const washLayer = context(wash)
+  const bubbleLayer = context(bubbles)
+  const washPixels = washLayer.createImageData(GRID_WIDTH, GRID_HEIGHT)
+  const bubblePixels = bubbleLayer.createImageData(GRID_WIDTH, GRID_HEIGHT)
+  let previous: CarpetState | undefined
+  let pending: Rectangle | undefined
 
   function paintState(value: CarpetState) {
-    if (value.patternId !== lastPattern) {
-      drawPattern(pattern, value.patternId)
-      lastPattern = value.patternId
-    }
-    paint.drawImage(pattern, 0, 0)
-    const data = pixels.data
+    if (value === previous) return
+    const newPattern = value.patternId !== previous?.patternId
+    if (newPattern) drawPattern(pattern, value.patternId)
+
+    let minX = GRID_WIDTH
+    let minY = GRID_HEIGHT
+    let maxX = -1
+    let maxY = -1
     for (let index = 0; index < value.dirt.length; index++) {
       const dust = value.dirt[index]
       const moisture = value.wet[index]
-      const variation = grain(index * 397)
-      const offset = index * 4
-      data[offset] = 36 + variation * 27 - moisture * 12
-      data[offset + 1] = 26 + variation * 18 - moisture * 2
-      data[offset + 2] = 21 + variation * 13 + moisture * 17
-      data[offset + 3] = Math.min(246, (1 - Math.exp(-dust * 5.3)) * 258 + moisture * 74)
-    }
-    layer.putImageData(pixels, 0, 0)
-    paint.imageSmoothingEnabled = true
-    paint.drawImage(layers, 0, 0, textureWidth, textureHeight)
-
-    let hasFoam = false
-    for (let index = 0; index < value.foam.length; index++) {
-      const offset = index * 4
       const coverage = value.foam[index]
-      hasFoam ||= coverage > 0
-      data[offset] = 245
-      data[offset + 1] = 239
-      data[offset + 2] = 220
-      data[offset + 3] = coverage * 161
+      const sameWash = !newPattern && dust === previous?.dirt[index] && moisture === previous?.wet[index]
+      const sameFoam = !newPattern && coverage === previous?.foam[index]
+      if (sameWash && sameFoam && value.debris[index] === previous?.debris[index]) continue
+      const offset = index * 4
+      if (!sameWash) {
+        const { variation } = cellArtwork[index]
+        const data = washPixels.data
+        data[offset] = 36 + variation * 27 - moisture * 12
+        data[offset + 1] = 26 + variation * 18 - moisture * 2
+        data[offset + 2] = 21 + variation * 13 + moisture * 17
+        data[offset + 3] = Math.min(246, (1 - Math.exp(-dust * 5.3)) * 258 + moisture * 74)
+      }
+      if (!sameFoam) {
+        const data = bubblePixels.data
+        data[offset] = 245
+        data[offset + 1] = 239
+        data[offset + 2] = 220
+        data[offset + 3] = coverage * 161
+      }
+      const x = index % GRID_WIDTH
+      const y = Math.floor(index / GRID_WIDTH)
+      minX = Math.min(minX, x)
+      minY = Math.min(minY, y)
+      maxX = Math.max(maxX, x)
+      maxY = Math.max(maxY, y)
     }
-    if (hasFoam) {
-      layer.putImageData(pixels, 0, 0)
-      paint.drawImage(layers, 0, 0, textureWidth, textureHeight)
-    }
+    previous = value
+    if (maxX < 0) return
 
-    for (let index = 0; index < value.foam.length; index++) {
-      const coverage = value.foam[index]
-      const debris = value.debris[index]
-      const wetness = value.wet[index]
-      const x = (index % GRID_WIDTH + grain(index * 11 + 1)) * textureWidth / GRID_WIDTH
-      const y = (Math.floor(index / GRID_WIDTH) + grain(index * 173 + 3)) * textureHeight / GRID_HEIGHT
-      const noise = grain(index * 73 + 11)
-      if (debris > .08) {
-        const width = .85 + debris * 3.6
-        paint.fillStyle = `rgba(50, 31, 18, ${debris * .88})`
-        paint.fillRect(x - width / 2, y, width + noise * 3, width)
-        paint.fillStyle = `rgba(223, 177, 122, ${debris * .78})`
-        paint.fillRect(x - width / 2, y, width, .85)
-      }
-      if (wetness > .12 && noise > .72) {
-        paint.fillStyle = `rgba(196, 234, 226, ${wetness * .28})`
-        paint.fillRect(x, y, wetness * 3 + 1, 1)
-      }
-      if (coverage > .025) {
-        const radius = (1.7 + noise * 4.5) * Math.sqrt(coverage)
-        paint.beginPath()
-        paint.ellipse(x, y, radius * 1.13, radius * .79, noise * Math.PI, 0, Math.PI * 2)
-        paint.fillStyle = `rgba(255, 253, 235, ${Math.min(.93, coverage * 1.72)})`
-        paint.fill()
-        paint.fillStyle = `rgba(255, 255, 250, ${coverage * .95})`
-        paint.fillRect(x - radius * .42, y - radius * .45, 1.3, 1)
+    const changedWidth = maxX - minX + 1
+    const changedHeight = maxY - minY + 1
+    washLayer.putImageData(washPixels, 0, 0, minX, minY, changedWidth, changedHeight)
+    bubbleLayer.putImageData(bubblePixels, 0, 0, minX, minY, changedWidth, changedHeight)
+    const dirty = {
+      left: Math.max(0, Math.floor(minX * cellWidth) - paintMargin),
+      top: Math.max(0, Math.floor(minY * cellHeight) - paintMargin),
+      right: Math.min(textureWidth, Math.ceil((maxX + 1) * cellWidth) + paintMargin),
+      bottom: Math.min(textureHeight, Math.ceil((maxY + 1) * cellHeight) + paintMargin),
+    }
+    paint.save()
+    paint.beginPath()
+    paint.rect(dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top)
+    paint.clip()
+    paint.drawImage(pattern, 0, 0)
+    paint.drawImage(wash, 0, 0, textureWidth, textureHeight)
+    paint.drawImage(bubbles, 0, 0, textureWidth, textureHeight)
+
+    const startX = Math.max(0, Math.floor((dirty.left - paintMargin) / cellWidth))
+    const endX = Math.min(GRID_WIDTH, Math.ceil((dirty.right + paintMargin) / cellWidth))
+    const startY = Math.max(0, Math.floor((dirty.top - paintMargin) / cellHeight))
+    const endY = Math.min(GRID_HEIGHT, Math.ceil((dirty.bottom + paintMargin) / cellHeight))
+    for (let row = startY; row < endY; row++) {
+      for (let column = startX; column < endX; column++) {
+        const index = row * GRID_WIDTH + column
+        const coverage = value.foam[index]
+        const debris = value.debris[index]
+        const wetness = value.wet[index]
+        const { x, y, noise } = cellArtwork[index]
+        if (debris > .08) {
+          const width = .85 + debris * 3.6
+          paint.fillStyle = `rgba(50, 31, 18, ${debris * .88})`
+          paint.fillRect(x - width / 2, y, width + noise * 3, width)
+          paint.fillStyle = `rgba(223, 177, 122, ${debris * .78})`
+          paint.fillRect(x - width / 2, y, width, .85)
+        }
+        if (wetness > .12 && noise > .72) {
+          paint.fillStyle = `rgba(196, 234, 226, ${wetness * .28})`
+          paint.fillRect(x, y, wetness * 3 + 1, 1)
+        }
+        if (coverage > .025) {
+          const radius = (1.7 + noise * 4.5) * Math.sqrt(coverage)
+          paint.beginPath()
+          paint.ellipse(x, y, radius * 1.13, radius * .79, noise * Math.PI, 0, Math.PI * 2)
+          paint.fillStyle = `rgba(255, 253, 235, ${Math.min(.93, coverage * 1.72)})`
+          paint.fill()
+          paint.fillStyle = `rgba(255, 255, 250, ${coverage * .95})`
+          paint.fillRect(x - radius * .42, y - radius * .45, 1.3, 1)
+        }
       }
     }
+    paint.restore()
+    pending = pending ? {
+      left: Math.min(pending.left, dirty.left), top: Math.min(pending.top, dirty.top),
+      right: Math.max(pending.right, dirty.right), bottom: Math.max(pending.bottom, dirty.bottom),
+    } : dirty
   }
 
-  return { surface, paintState }
+  function takeDirty() {
+    const dirty = pending
+    pending = undefined
+    return dirty
+  }
+
+  return { surface, paintState, takeDirty }
 }
 
 function fiberTexture() {
@@ -363,9 +422,32 @@ export function createCarpetStage(element: HTMLCanvasElement, artwork: ReturnTyp
   const texture = new THREE.CanvasTexture(artwork.surface)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+  const patch = canvas(1, 1)
+  const patchContext = context(patch)
+  const patchTexture = new THREE.CanvasTexture(patch)
+  const patchOffset = new THREE.Vector2()
+  let uploaded = false
+
+  function uploadCarpet() {
+    const dirty = artwork.takeDirty()
+    if (!dirty) return
+    const width = dirty.right - dirty.left
+    const height = dirty.bottom - dirty.top
+    if (!uploaded || width * height >= textureWidth * textureHeight / 2) {
+      texture.needsUpdate = true
+      return
+    }
+    if (patch.width !== width) patch.width = width
+    if (patch.height !== height) patch.height = height
+    patchContext.drawImage(artwork.surface, dirty.left, dirty.top, width, height, 0, 0, width, height)
+    // The 2D canvas is top-down; Three uploads it with flipY into bottom-up texture coordinates.
+    patchOffset.set(dirty.left, textureHeight - dirty.bottom)
+    renderer.copyTextureToTexture(patchTexture, texture, null, patchOffset)
+  }
+
   const fibers = fiberTexture()
   fibers.anisotropy = texture.anisotropy
-  const carpet = buildCarpet(scene, texture, fibers)
+  buildCarpet(scene, texture, fibers)
   const tools = new THREE.Group()
   const models = Object.fromEntries((Object.keys(toolPalette) as Tool[]).map(tool => [tool, buildTool(tool)])) as Record<Tool, THREE.Group>
   for (const model of Object.values(models)) tools.add(model)
@@ -383,21 +465,39 @@ export function createCarpetStage(element: HTMLCanvasElement, artwork: ReturnTyp
   const destination = parked.clone()
   const ray = new THREE.Raycaster()
   const aimPoint = new THREE.Vector2()
+  const workPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -pileHeight)
+  const intersection = new THREE.Vector3()
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let active = false
   let angle = 0
   let targetAngle = 0
   let renderFrame = 0
   let stopped = false
+  let viewWidth = 0
+  let viewHeight = 0
+  let pixelRatio = 1
+  let lastActiveFrame = 0
+  let slowFrames = 0
 
-  function render() {
+  function render(time: number) {
     renderFrame = 0
     if (stopped) return
+    // Back off only during sustained slow dragging. Idle gaps and single hitches do not change quality.
+    const interval = time - lastActiveFrame
+    slowFrames = active && lastActiveFrame > 0 && interval > 25 && interval < 95 ? slowFrames + 1 : 0
+    lastActiveFrame = active ? time : 0
+    if (slowFrames >= 8 && pixelRatio > .9) {
+      pixelRatio = Math.max(.9, pixelRatio * .8)
+      renderer.setDrawingBufferSize(viewWidth, viewHeight, pixelRatio)
+      slowFrames = 0
+    }
     const damping = reduceMotion.matches ? 1 : .36
     tools.position.lerp(destination, damping)
     angle = THREE.MathUtils.lerp(angle, targetAngle, damping)
     tools.rotation.set(active ? -.065 : 0, angle, 0)
+    uploadCarpet()
     renderer.render(scene, camera)
+    uploaded = true
     if (tools.position.distanceToSquared(destination) > .00005 || Math.abs(angle - targetAngle) > .003) invalidate()
   }
 
@@ -416,33 +516,37 @@ export function createCarpetStage(element: HTMLCanvasElement, artwork: ReturnTyp
     camera.bottom = -vertical
     camera.top = vertical
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
-    renderer.setSize(bounds.width, bounds.height, false)
+    if (viewWidth !== bounds.width || viewHeight !== bounds.height) {
+      viewWidth = bounds.width
+      viewHeight = bounds.height
+      pixelRatio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(1_400_000 / (viewWidth * viewHeight)))
+      renderer.setDrawingBufferSize(viewWidth, viewHeight, pixelRatio)
+      lastActiveFrame = 0
+      slowFrames = 0
+    }
     invalidate()
   }
 
   function hit(clientX: number, clientY: number): SurfacePoint | null {
     const bounds = element.getBoundingClientRect()
+    if (!bounds.width || !bounds.height || clientX < bounds.left || clientX > bounds.right
+      || clientY < bounds.top || clientY > bounds.bottom) return null
     aimPoint.set(2 * (clientX - bounds.left) / bounds.width - 1, -2 * (clientY - bounds.top) / bounds.height + 1)
     ray.setFromCamera(aimPoint, camera)
-    const collision = ray.intersectObject(carpet, false)[0]
-    if (!collision?.uv) return null
-    return { x: collision.uv.x, y: 1 - collision.uv.y }
+    if (!ray.ray.intersectPlane(workPlane, intersection)) return null
+    return { x: intersection.x / rugWidth + .5, y: intersection.z / rugLength + .5 }
   }
 
   function place(point: SurfacePoint | null, pressed: boolean) {
     active = pressed
-    aim.visible = Boolean(point)
+    aim.visible = onCarpet(point)
     if (point) {
       const x = (point.x - .5) * rugWidth
       const z = (point.y - .5) * rugLength
       targetAngle = THREE.MathUtils.clamp((x - destination.x) * 1.5, -.33, .33)
-      destination.set(x, pileHeight + (pressed ? .005 : .052), z)
+      destination.set(x, (aim.visible ? pileHeight : 0) + (pressed ? .005 : .052), z)
       aim.position.set(x, pileHeight + .014, z)
       aim.material.color.setHex(pressed ? toolPalette[selected] : 0xfff8db)
-    } else {
-      destination.copy(parked)
-      targetAngle = -.16
     }
     invalidate()
   }
@@ -463,10 +567,7 @@ export function createCarpetStage(element: HTMLCanvasElement, artwork: ReturnTyp
 
   return {
     hit, place, chooseTool,
-    refresh() {
-      texture.needsUpdate = true
-      invalidate()
-    },
+    refresh: invalidate,
     stop() {
       stopped = true
       cancelAnimationFrame(renderFrame)
@@ -475,6 +576,7 @@ export function createCarpetStage(element: HTMLCanvasElement, artwork: ReturnTyp
     dispose() {
       this.stop()
       key.shadow.dispose()
+      patchTexture.dispose()
       disposeScene(scene)
       renderer.dispose()
     },
