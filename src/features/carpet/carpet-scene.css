@@ -50,6 +50,38 @@
   transform: translate(-50%, -50%);
   box-shadow: 0 0 0 1px #32261d80;
 }
+.carpet-workroom-flat-tool {
+  --tool-finish: #b13c23;
+  position: absolute;
+  z-index: 1;
+  width: 26px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #26302c;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  background: linear-gradient(#ffffff2b, transparent 60%), var(--tool-finish);
+  box-shadow: 2px 3px 3px #342b2759;
+}
+.carpet-workroom-flat-tool::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 2px);
+  top: 65%;
+  width: 4px;
+  height: 19px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #273633, #a0a69b, #415351);
+  box-shadow: 2px 2px 2px #342b2759;
+  transform: rotate(-17deg);
+  transform-origin: top;
+}
+.carpet-workroom-flat-tool[data-tool='foam'] { --tool-finish: #f4bf58; width: 14px; height: 16px; border-radius: 5px; }
+.carpet-workroom-flat-tool[data-tool='foam']::after { width: 5px; height: 6px; top: -3px; transform: none; background: #273633; }
+.carpet-workroom-flat-tool[data-tool='brush'] { --tool-finish: #ba7a36; }
+.carpet-workroom-flat-tool[data-tool='extract'] { --tool-finish: #22796e; }
+.carpet-workroom-flat-tool[data-tool='dry'] { --tool-finish: #2b4e62; }
+.carpet-workroom-flat-tool[data-pressed='true'] { box-shadow: 1px 1px 2px #342b2759; }
 .carpet-workroom-notice, .carpet-workroom-hint {
   margin: 0;
   padding: 8px 12px;
