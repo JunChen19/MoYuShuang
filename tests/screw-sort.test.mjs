@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import {
   activeBoxCount, getScrews, isCovered, isPlatePresent, levels, removeScrew, startGame, trayCapacity,
 } from '../src/features/screw-sort/model.ts'
 
-const solutions = [
-  'a1 a2 a3 b1 b2 b3 c2 c1 d2 d1 e1 e2',
-  'a3 b1 b3 c1 c2 d1 c3 b2 a1 a2 d2 d3',
-  'b1 b2 c1 c3 c4 d2 e2 d1 c2 e3 a3 b3 a1 a2 e1',
-  'c1 d1 d3 d4 e1 f3 f1 a3 c2 b1 b3 e2 b2 a1 f2 a2 d2 f4',
-  'b3 c2 d1 d3 g1 e1 f3 f4 g2 f2 a3 c1 b2 b1 a1 a2 e2 f1 d2 d4 g3',
-  'b3 d3 d4 e1 f3 h4 g2 d1 g3 h3 c1 c2 e2 a3 b1 g1 b2 a1 a2 f1 h1 d2 f2 h2',
-  'a3 b3 g2 g3 h3 i1 d2 c2 e3 f1 d1 f2 g1 e1 i3 e2 j1 j3 j2 c1 b1 b2 a1 a2 e4 i2 h1 g4 h2 j4',
-  'b3 c2 d1 e1 e3 e4 g4 f1 g1 h1 d2 g3 j1 f2 j3 e2 k2 k3 c1 l2 b1 b2 a1 a2 a3 h2 g2 j2 i1 k1 i2 i3 l1',
-]
+const solutions = JSON.parse(readFileSync(new URL('./fixtures/screw-sort-campaign.json', import.meta.url), 'utf8'))
 
 const play = (level, game, moves) => moves.reduce((state, id) => {
   const next = removeScrew(level, state, id)
@@ -72,17 +64,25 @@ test('满盒接走暂存的同色螺丝，超过三颗时保留余量并继续�
   const start = startGame(level)
   const before = play(level, start, ['f1', 'j1', 'k2', 'k3', 'g4', 'l2'])
   assert.deepEqual(before.tray, ['rose', 'rose', 'rose', 'rose'])
-  const after = removeScrew(level, before, 'd1')
+  const transfers = []
+  const after = removeScrew(level, before, 'd1', transfer => transfers.push(transfer))
   assert.deepEqual(after.boxes[0], { color: 'teal', count: 0 })
   assert.equal(after.nextBox, 5)
   assert.deepEqual(after.tray, ['rose'])
+  assert.deepEqual(transfers, [
+    { color: 'sky', from: { kind: 'board' }, to: { kind: 'box', box: 0, slot: 2 } },
+    ...[0, 1, 2].map(slot => ({
+      color: 'rose', from: { kind: 'tray', slot }, to: { kind: 'box', box: 0, slot },
+    })),
+  ])
 })
 
-test('后三关第五个暂存孔占用后判负，重开恢复盘面', () => {
+test('第五个暂存孔占用后判负，重开恢复盘面', () => {
   for (const [index, moves] of [
     [5, ['a3', 'c1', 'c2', 'b1', 'b2']],
     [6, ['c2', 'd1', 'e1', 'e3', 'f1']],
     [7, ['d2', 'f1', 'f2', 'e2', 'g1']],
+    [99, ['f1', 'g3', 's2', 's7', 's8']],
   ]) {
     const level = levels[index]
     const start = startGame(level)
@@ -97,7 +97,8 @@ test('后三关第五个暂存孔占用后判负，重开恢复盘面', () => {
   }
 })
 
-test('八关均可无道具通关并归位全部螺丝', () => {
+test('100关均可无道具通关并归位全部螺丝', () => {
+  assert.equal(levels.length, 100)
   assert.equal(levels.length, solutions.length)
   for (const [index, level] of levels.entries()) {
     const game = play(level, startGame(level), solutions[index].split(' '))
@@ -108,47 +109,56 @@ test('八关均可无道具通关并归位全部螺丝', () => {
   }
 })
 
-test('后续关卡逐步增加螺丝、遮挡与叠板深度，露出的螺丝分开排布', () => {
-  const counts = []
-  const blocked = []
-  const depths = []
-  for (const level of levels) {
+test('里程碑保留交错底板，后期板件和颜色更多', () => {
+  for (const [levelNumber, screwCount, plateCount, radius] of [
+    [5, 21, 7, 3.4], [20, 33, 11, 3.2], [50, 45, 15, 2.95], [100, 57, 19, 2.75],
+  ]) {
+    const level = levels[levelNumber - 1]
     const start = startGame(level)
     const screws = getScrews(level)
-    counts.push(screws.length)
-    blocked.push(screws.filter(screw => isCovered(level, start, screw)).length)
-    const depth = plate => {
-      const covering = level.plates.filter(candidate => plate.screws.some(screw => isCovered(level, {
-        ...start, remaining: candidate.screws.map(({ id }) => id),
-      }, screw)))
-      return 1 + Math.max(0, ...covering.map(depth))
-    }
-    depths.push(Math.max(...level.plates.map(depth)))
+    const cap = level.plates.at(-1)
+    assert.equal(screws.length, screwCount)
+    assert.equal(level.plates.length, plateCount)
+    assert.equal(level.screwRadius, radius)
+    assert.ok(cap.w >= 39 && cap.h >= 39)
 
-    const positions = []
+    const beneath = { ...start, remaining: start.remaining.filter(id => !cap.screws.some(screw => screw.id === id)) }
+    const blockedBeneath = screws.filter(screw => beneath.remaining.includes(screw.id) && isCovered(level, beneath, screw))
+    assert.ok(blockedBeneath.length >= Math.floor(screwCount / 3), level.name)
+  }
+
+  for (const level of levels.slice(19)) {
+    assert.equal(new Set(level.queue).size, 7, level.name)
+    assert.ok(level.queue.includes('graphite'))
+  }
+})
+
+test('各关真实轮廓均在桌面内，通关路线上的可拆螺丝彼此分开', () => {
+  for (const [index, level] of levels.entries()) {
+    const screws = getScrews(level)
+    const positions = new Map()
+    const diameter = (level.screwRadius ?? 3.6) * 2
     for (const plate of level.plates) {
       const angle = plate.angle * Math.PI / 180
       const world = (x, y) => ({
         x: plate.x + x * Math.cos(angle) - y * Math.sin(angle),
         y: plate.y + x * Math.sin(angle) + y * Math.cos(angle),
       })
-      for (const x of [-plate.w / 2, plate.w / 2]) {
-        for (const y of [-plate.h / 2, plate.h / 2]) {
-          const corner = world(x, y)
-          assert.ok(corner.x > 0 && corner.x < 100 && corner.y > 0 && corner.y < 100, level.name)
-        }
+      for (const [x, y] of plate.shape) {
+        const edge = world((x / 100 - 0.5) * plate.w, (y / 100 - 0.5) * plate.h)
+        assert.ok(edge.x >= 0 && edge.x <= 100 && edge.y >= 0 && edge.y <= 100, `第 ${index + 1} 关`)
       }
-      for (const screw of plate.screws) {
-        if (!isCovered(level, start, screw)) positions.push(world(screw.x, screw.y))
-      }
+      for (const screw of plate.screws) positions.set(screw.id, world(screw.x, screw.y))
     }
-    for (const [index, point] of positions.entries()) {
-      for (const other of positions.slice(index + 1)) {
-        assert.ok(Math.hypot(point.x - other.x, point.y - other.y) > 7.9, level.name)
+    let game = startGame(level)
+    for (const id of solutions[index].split(' ')) {
+      const point = positions.get(id)
+      for (const screw of screws) {
+        if (screw.id === id || !game.remaining.includes(screw.id) || isCovered(level, game, screw)) continue
+        const other = positions.get(screw.id)
+        assert.ok(Math.hypot(point.x - other.x, point.y - other.y) >= diameter, `第 ${index + 1} 关 ${id} ${screw.id}`)
       }
+      game = removeScrew(level, game, id)
     }
   }
-  assert.deepEqual(counts, [12, 12, 15, 18, 21, 24, 30, 33])
-  assert.deepEqual(blocked, [0, 2, 3, 5, 5, 7, 8, 11])
-  assert.deepEqual(depths, [1, 2, 2, 3, 3, 3, 4, 4])
 })

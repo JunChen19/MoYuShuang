@@ -20,10 +20,12 @@
   justify-content: space-between;
 }
 
-.ss-title { gap: 12px; }
+.ss-heading { gap: 8px; }
+.ss-heading .ss-action { flex: 0 0 auto; }
+.ss-title { min-width: 0; gap: clamp(8px, 3vw, 12px); }
 .ss-title h1 { margin: 0; color: var(--ss-ink); font-size: 22px; line-height: 1.15; }
 .ss-title p { margin: 5px 0 0; color: var(--ss-muted); font-size: 12px; }
-.ss-title-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 11px; background: #25494a; color: #f8d68b; }
+.ss-title-icon { display: grid; flex: 0 0 40px; height: 40px; place-items: center; border-radius: 11px; background: #25494a; color: #f8d68b; }
 
 .ss-workshop .ss-action {
   display: inline-flex;
@@ -126,8 +128,8 @@
 .ss-workshop .ss-screw, .ss-empty-screw {
   position: absolute;
   transform: translate(-50%, -50%) rotate(calc(-1 * var(--ss-angle)));
-  width: 7.2cqw;
-  height: 7.2cqw;
+  width: var(--ss-screw-size, 7.2cqw);
+  height: var(--ss-screw-size, 7.2cqw);
   border-radius: 50%;
   box-sizing: border-box;
 }
@@ -157,7 +159,7 @@
   pointer-events: none;
 }
 .ss-screw::after, .ss-filled::after { transform: translate(-50%, -50%) rotate(108deg); }
-.ss-empty-screw { width: 4.7cqw; height: 4.7cqw; background: #14201b8c; box-shadow: inset 0 1px 3px #0a110fc9, 0 1px 0 #ffffff35; }
+.ss-empty-screw { width: calc(var(--ss-screw-size, 7.2cqw) * .65); height: calc(var(--ss-screw-size, 7.2cqw) * .65); background: #14201b8c; box-shadow: inset 0 1px 3px #0a110fc9, 0 1px 0 #ffffff35; }
 .ss-tray { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px; color: var(--ss-muted); border: 1px solid var(--ss-line); background: #1a3e40; border-radius: 11px; font-size: 12px; }
 .ss-tray[data-full=true] { border-color: #e58b83; color: #ffb9ad; }
 .ss-tray > div:first-child { gap: 7px; }
@@ -179,3 +181,11 @@
 .ss-notice { padding-block: 34px; }
 .ss-notice h1 { margin: 0; color: var(--ss-ink); font-size: 24px; }
 .ss-result .ss-reward { color: #ffce83; font-weight: 750; }
+
+.ss-flight.ss-filled {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  border-radius: 50%;
+  opacity: 0;
+}

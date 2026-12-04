@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, CircleHelp, RotateCcw, Wrench } from 'lucide-react'
 import { useViewer } from '../../app/viewer'
 import { rpc } from '../../lib/api'
-import { colors, getScrews, isCovered, isPlatePresent, levels, removeScrew, startGame, trayCapacity, type Color } from './model'
+import { colors, getScrews, isCovered, isPlatePresent, levels, removeScrew, startGame, trayCapacity, type Color, type ScrewTransfer } from './model'
 import './screw-sort.css'
 
 function screwColor(color: Color): CSSProperties {
@@ -19,6 +19,44 @@ function readLevel(key: string) {
   }
 }
 
+type ScrewFlight = { transfer: ScrewTransfer; source: DOMRect; delay: number }
+
+function slotSelector(slot: ScrewTransfer['to']) {
+  return slot.kind === 'tray' ? `[data-tray-slot="${slot.slot}"]` : `[data-box-slot="${slot.box}-${slot.slot}"]`
+}
+
+function animateFlight({ transfer, source, delay }: ScrewFlight, target: DOMRect, active: Set<Animation>) {
+  const offsetX = target.x + target.width / 2 - source.x - source.width / 2
+  const offsetY = target.y + target.height / 2 - source.y - source.height / 2
+  const scale = target.width / source.width
+  const unscrewing = transfer.from.kind === 'board'
+  const ghost = document.createElement('span')
+  ghost.className = 'ss-filled ss-flight'
+  ghost.dataset.transfer = `${transfer.from.kind}-to-${transfer.to.kind}`
+  ghost.setAttribute('aria-hidden', 'true')
+  Object.assign(ghost.style, {
+    left: `${source.x}px`, top: `${source.y}px`, width: `${source.width}px`, height: `${source.height}px`,
+  })
+  const { light, dark } = colors[transfer.color]
+  ghost.style.setProperty('--ss-light', light)
+  ghost.style.setProperty('--ss-dark', dark)
+  document.body.append(ghost)
+
+  const animation = ghost.animate([
+    { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1 },
+    { transform: `translate(0, -${unscrewing ? 11 : 7}px) rotate(${unscrewing ? 130 : 45}deg) scale(1.13)`, opacity: 1, offset: .24 },
+    { transform: `translate(${offsetX}px, ${offsetY}px) rotate(${unscrewing ? 350 : 115}deg) scale(${scale})`, opacity: 1, offset: .9 },
+    { transform: `translate(${offsetX}px, ${offsetY}px) rotate(${unscrewing ? 360 : 120}deg) scale(${scale * .83})`, opacity: 0 },
+  ], { duration: unscrewing ? 390 : 300, delay, easing: 'cubic-bezier(.24,.54,.32,1)' })
+  active.add(animation)
+  function dispose() {
+    active.delete(animation)
+    ghost.remove()
+  }
+  animation.onfinish = dispose
+  animation.oncancel = dispose
+}
+
 const guestStorageKey = 'moyushuang:screw-sort:guest'
 const progressKey = (userId: string) => ['screw-sort', userId]
 type Progress = { completed: number }
@@ -32,7 +70,7 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
   const { game, moves } = round
   const settlement = useMutation({
     mutationFn: ({ level, moves }: { level: number; moves: string[] }) =>
-      rpc<Settlement>('screw_sort_complete_v3', { p_level: level, p_moves: moves }),
+      rpc<Settlement>('screw_sort_complete_v4', { p_level: level, p_moves: moves }),
     onSuccess: data => {
       if (member) cache.setQueryData(progressKey(member.id), data)
       if (member && data.awarded > 0) {
@@ -43,11 +81,26 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
     },
   })
   const { data: receipt, isPending: settling, isError: settlementFailed, mutate: settle, reset: resetSettlement } = settlement
+  const workshop = useRef<HTMLElement>(null)
   const board = useRef<HTMLDivElement>(null)
+  const pendingFlights = useRef<ScrewFlight[]>([])
+  const activeFlights = useRef(new Set<Animation>())
   const restoreFocus = useRef(false)
   const level = levels[levelIndex]
   const total = getScrews(level).length
   const removed = total - game.remaining.length
+
+  useLayoutEffect(() => {
+    const active = activeFlights.current
+    return () => active.forEach(animation => animation.cancel())
+  }, [])
+
+  useLayoutEffect(() => {
+    for (const flight of pendingFlights.current.splice(0)) {
+      const target = workshop.current?.querySelector(slotSelector(flight.transfer.to))?.getBoundingClientRect()
+      if (target?.width && flight.source.width) animateFlight(flight, target, activeFlights.current)
+    }
+  }, [game])
 
   useLayoutEffect(() => {
     if (!restoreFocus.current) return
@@ -58,6 +111,8 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
   }, [game, settling, settlementFailed, receipt])
 
   function openLevel(index: number, keyboard: boolean) {
+    pendingFlights.current.length = 0
+    activeFlights.current.forEach(animation => animation.cancel())
     restoreFocus.current = keyboard
     setLevelIndex(index)
     setRound({ game: startGame(levels[index]), moves: [] })
@@ -71,8 +126,17 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
     }
   }
 
-  function playScrew(id: string, keyboard: boolean) {
-    const next = removeScrew(level, game, id)
+  function playScrew(id: string, keyboard: boolean, button: HTMLButtonElement) {
+    const hasMotion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let transferIndex = 0
+    const next = removeScrew(level, game, id, hasMotion ? transfer => {
+      const source = transfer.from.kind === 'board'
+        ? button
+        : workshop.current?.querySelector(slotSelector(transfer.from))
+      const delay = transferIndex === 0 ? 0 : 210 + (transferIndex - 1) * 55
+      transferIndex++
+      if (source) pendingFlights.current.push({ transfer, source: source.getBoundingClientRect(), delay })
+    } : undefined)
     if (next === game) return
     const nextMoves = [...moves, id]
     restoreFocus.current = keyboard
@@ -88,7 +152,7 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
   const awaitingSettlement = Boolean(member && game.status === 'won' && !receipt)
 
   return (
-    <section className="ss-workshop" aria-label="拧螺丝">
+    <section ref={workshop} className="ss-workshop" aria-label="拧螺丝">
       <header className="ss-heading">
         <div className="ss-title"><span className="ss-title-icon"><Wrench size={19} aria-hidden="true" /></span><div><h1>拧螺丝</h1><p>第 {levelIndex + 1} 关 · {level.name}</p></div></div>
         <button type="button" className="ss-action" disabled={awaitingSettlement} onClick={() => openLevel(levelIndex, false)}><RotateCcw size={15} aria-hidden="true" />重开</button>
@@ -99,12 +163,12 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
         {game.boxes.map((box, index) => (
           <div className={box ? 'ss-box' : 'ss-box ss-box-done'} key={index} style={box ? screwColor(box.color) : undefined}>
             <span className="ss-box-title">{box ? colors[box.color].name : '已装满'}<span>{box ? `${box.count}/3` : <Check size={14} aria-hidden="true" />}</span></span>
-            <div className="ss-box-holes">{Array.from({ length: 3 }, (_, slot) => <span className={box && slot < box.count ? 'ss-hole ss-filled' : 'ss-hole'} key={slot} aria-hidden="true" />)}</div>
+            <div className="ss-box-holes">{Array.from({ length: 3 }, (_, slot) => <span className={box && slot < box.count ? 'ss-hole ss-filled' : 'ss-hole'} key={slot} data-box-slot={`${index}-${slot}`} aria-hidden="true" />)}</div>
           </div>
         ))}
       </div>
 
-      <div className="ss-board" key={levelIndex} ref={board} aria-label="拆卸台">
+      <div className="ss-board" key={levelIndex} ref={board} aria-label="拆卸台" style={level.screwRadius ? { '--ss-screw-size': `${level.screwRadius * 2}cqw` } as CSSProperties : undefined}>
         {level.plates.map((plate, index) => {
           const present = isPlatePresent(game, plate)
           return <div key={index} className={present ? 'ss-plate' : 'ss-plate ss-plate-removed'} aria-hidden={!present || undefined} data-finish={plate.finish} style={{
@@ -126,7 +190,7 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
                 aria-label={`${colors[screw.color].name}螺丝${covered ? '（被遮挡）' : ''}`}
                 hidden={covered}
                 disabled={covered || game.status !== 'playing'}
-                onClick={event => playScrew(screw.id, event.detail === 0)}
+                onClick={event => playScrew(screw.id, event.detail === 0, event.currentTarget)}
                 style={{ ...position, ...screwColor(screw.color) }}
               /> : <span className="ss-empty-screw" key={screw.id} style={position} aria-hidden="true" />
             })}
@@ -157,7 +221,7 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
         <div className="ss-tray-holes">
           {Array.from({ length: trayCapacity }, (_, index) => {
             const color = game.tray[index]
-            return <span key={index} className={color ? 'ss-hole ss-filled' : 'ss-hole'} style={color ? screwColor(color) : undefined} aria-label={color ? colors[color].name : '空位'} />
+            return <span key={index} data-tray-slot={index} className={color ? 'ss-hole ss-filled' : 'ss-hole'} style={color ? screwColor(color) : undefined} aria-label={color ? colors[color].name : '空位'} />
           })}
         </div>
       </div>
