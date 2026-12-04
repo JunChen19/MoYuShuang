@@ -1,0 +1,143 @@
+.ss-workshop {
+  --ss-bg: #1c2727;
+  --ss-ink: #f0eee3;
+  --ss-muted: #b6c4bd;
+  --ss-line: #40504a;
+  box-sizing: border-box;
+  width: min(100%, 480px);
+  margin: 0 auto;
+  padding: clamp(12px, 4vw, 22px);
+  color: var(--ss-ink);
+  background: var(--ss-bg);
+  border: 1px solid var(--ss-line);
+  border-radius: 22px;
+  box-shadow: 0 16px 38px #09110f28;
+}
+
+.ss-heading, .ss-title, .ss-progress, .ss-box-title, .ss-tray > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ss-title { gap: 12px; }
+.ss-title h1 { margin: 0; color: var(--ss-ink); font-size: 22px; line-height: 1.15; }
+.ss-title p { margin: 5px 0 0; color: var(--ss-muted); font-size: 12px; }
+.ss-title-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 11px; background: #394438; color: #ffce83; }
+
+.ss-workshop .ss-action {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 11px;
+  background: #293633;
+  border: 1px solid var(--ss-line);
+  border-radius: 9px;
+  color: var(--ss-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ss-workshop .ss-action:hover { background: #354641; }
+.ss-workshop button:focus-visible, .ss-workshop summary:focus-visible { outline: 2px solid #fff0bc; outline-offset: 3px; }
+.ss-progress { gap: 9px; margin: 16px 0 12px; color: var(--ss-muted); font-size: 12px; }
+.ss-progress progress { display: block; width: 100%; height: 7px; flex: 1; border: 0; border-radius: 8px; overflow: hidden; background: #303e39; color: #f1bf79; }
+.ss-progress progress::-webkit-progress-bar { background: #303e39; }
+.ss-progress progress::-webkit-progress-value { background: #f1bf79; border-radius: 8px; transition: width 180ms; }
+.ss-progress progress::-moz-progress-bar { background: #f1bf79; border-radius: 8px; }
+.ss-boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ss-box {
+  min-width: 0;
+  padding: 8px 10px 9px;
+  background: color-mix(in srgb, var(--ss-light) 14%, #25302e);
+  color: var(--ss-light, var(--ss-muted));
+  border: 1px solid color-mix(in srgb, var(--ss-light) 40%, #25302e);
+  border-radius: 11px;
+}
+.ss-box-done { background: #26332f; border-color: #3a4b42; }
+.ss-box-title { font-size: 12px; font-weight: 650; }
+.ss-box-title > span { display: inline-flex; }
+.ss-box-holes { display: flex; justify-content: center; gap: clamp(7px, 3vw, 15px); margin-top: 6px; }
+.ss-hole {
+  display: inline-block;
+  box-sizing: border-box;
+  width: clamp(19px, 6vw, 24px);
+  aspect-ratio: 1;
+  background: #16201f;
+  border: 1px solid #aebfa660;
+  border-radius: 50%;
+  box-shadow: inset 0 2px 3px #0008;
+}
+.ss-board {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  aspect-ratio: 1;
+  overflow: hidden;
+  margin: 9px 0;
+  border: 1px solid var(--ss-line);
+  border-radius: 13px;
+  background: radial-gradient(circle, #72847972 1px, transparent 1.5px) 0 0 / 13px 13px, radial-gradient(ellipse at 50% 40%, #31443b, #202c29 75%);
+  box-shadow: inset 0 1px 14px #0e171c80;
+}
+.ss-plate {
+  position: absolute;
+  transform: translate(-50%, -50%) rotate(var(--ss-angle));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ss-tint) 68%, transparent);
+  box-shadow: 0 5px 13px #10151280, inset 0 0 0 1px #ffffff7a, inset 0 0 0 4px #ffffff14;
+  transition: opacity 220ms, transform 220ms;
+}
+.ss-plate.ss-plate-removed { transform: translate(-50%, 48%) rotate(calc(var(--ss-angle) + 10deg)); opacity: 0; pointer-events: none; }
+.ss-workshop .ss-screw, .ss-empty-screw {
+  position: absolute;
+  transform: translate(-50%, -50%) rotate(calc(-1 * var(--ss-angle)));
+  width: 8cqw;
+  height: 8cqw;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.ss-workshop .ss-screw, .ss-filled {
+  position: relative;
+  background: radial-gradient(circle at 34% 29%, #ffffff80, transparent 36%), linear-gradient(145deg, var(--ss-light) 35%, var(--ss-dark));
+  border: 1px solid var(--ss-light);
+  box-shadow: 0 2px 4px #0d1010aa, inset 0 -2px 2px #20251840;
+}
+.ss-workshop .ss-screw { position: absolute; padding: 0; cursor: pointer; touch-action: manipulation; }
+.ss-workshop .ss-screw:not(:disabled):hover { filter: brightness(1.2); }
+.ss-workshop .ss-screw:disabled { filter: brightness(.65); cursor: default; opacity: 1; }
+.ss-screw::before, .ss-screw::after, .ss-filled::before, .ss-filled::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 52%;
+  height: 13%;
+  transform: translate(-50%, -50%) rotate(18deg);
+  border-radius: 2px;
+  background: var(--ss-dark);
+  filter: brightness(.65);
+  box-shadow: 0 1px 0 #fff4;
+  pointer-events: none;
+}
+.ss-screw::after, .ss-filled::after { transform: translate(-50%, -50%) rotate(108deg); }
+.ss-empty-screw { width: 4.7cqw; height: 4.7cqw; background: #14201b8c; box-shadow: inset 0 1px 3px #0a110fc9, 0 1px 0 #ffffff35; }
+.ss-tray { display: grid; gap: 7px; padding: 8px 11px; color: var(--ss-muted); border: 1px solid var(--ss-line); background: #25322e; border-radius: 11px; font-size: 12px; }
+.ss-tray[data-full=true] { border-color: #e58b83; color: #ffb9ad; }
+.ss-tray-holes { display: flex; justify-content: center; gap: clamp(9px, 4vw, 19px); }
+.ss-overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; background: #14201cd9; z-index: 1; }
+.ss-result { text-align: center; }
+.ss-result h2 { color: var(--ss-ink); font-size: 25px; margin: 0; }
+.ss-result p { margin: 8px 0 14px; color: var(--ss-muted); font-size: 13px; }
+.ss-workshop .ss-primary { background: #ffce83; border-color: #ffce83; color: #28211a; font-weight: 700; }
+.ss-workshop .ss-primary:hover { background: #f5bb68; }
+.ss-help { margin-top: 10px; color: var(--ss-muted); font-size: 12px; }
+.ss-help summary { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.ss-help p { margin: 7px 0 0; line-height: 1.55; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-plate, .ss-progress progress::-webkit-progress-value { transition: none; }
+}

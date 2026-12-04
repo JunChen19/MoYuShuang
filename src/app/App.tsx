@@ -11,6 +11,7 @@ const Carpet = lazy(() => import('../features/carpet/CarpetPage'))
 const DeepSea = lazy(() => import('../features/deep-sea/DeepSeaPage'))
 const Fishing = lazy(() => import('../features/fishing/FishingPage'))
 const Gomoku = lazy(() => import('../features/gomoku/GomokuPage'))
+const ScrewSort = lazy(() => import('../features/screw-sort/ScrewSortPage').then(module => ({ default: module.ScrewSortPage })))
 const Login = lazy(() => import('../features/identity/LoginPage'))
 const Profile = lazy(() => import('../features/profile/ProfilePage'))
 const Game = lazy(() => import('../features/game-time/GamePage'))
@@ -29,6 +30,7 @@ export function App() {
           <Route path="fishing" element={<Fishing />} />
           <Route path="deep-sea" element={<DeepSea />} />
           <Route path="carpet" element={<Carpet />} />
+          <Route path="screw-sort" element={<ScrewSort />} />
         </Route>
         <Route path="game-time" element={<Game />} />
         <Route path="profile" element={<Profile />} />
