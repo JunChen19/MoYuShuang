@@ -35,8 +35,10 @@ test('全量迁移、社区交易、权限与纠错', async t => {
   const migrations = new URL('../supabase/migrations/',import.meta.url)
   const migrationFiles = (await readdir(migrations)).filter(file => file.endsWith('.sql')).sort()
   const upgradeFile = '202612020023_screw_sort_three_boxes.sql'
+  const geometryFile = '202612020024_screw_sort_geometry.sql'
   const upgradeIndex = migrationFiles.indexOf(upgradeFile)
-  assert.ok(upgradeIndex >= 0)
+  const geometryIndex = migrationFiles.indexOf(geometryFile)
+  assert.ok(upgradeIndex >= 0 && geometryIndex > upgradeIndex)
   async function applyMigration(file) {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'))
   }
@@ -108,22 +110,23 @@ test('全量迁移、社区交易、权限与纠错', async t => {
     }
   })
 
-  await t.test('三箱拆螺丝与客户端规则一致，旧版账号可延续至第八关', async () => {
+  const threeBoxSolutions = [
+    'a1 a2 a3 a4 b1 b2 b3 c1 c2',
+    'a3 b1 b3 c1 c2 d1 c3 b2 a1 a2 d2 d3',
+    'b1 b2 c3 c4 d2 e2 d1 c1 c2 e3 a3 b3 a1 a2 e1',
+    'c1 d3 d4 e1 f3 f1 a3 c2 b1 b2 b3 e2 a2 a1 f2 d1 d2 f4',
+    'b3 c2 d3 g1 e1 f3 f4 g2 f2 a3 c1 b2 b1 a1 a2 d4 e2 f1 d1 d2 g3',
+    'b3 d3 d4 e1 f3 h4 g2 g3 h3 a3 c1 c2 b2 e2 b1 a2 a1 d1 d2 h1 h2 g1 f1 f2',
+    'a3 b3 g2 g3 h3 i1 d2 c2 e3 f1 d1 f2 g1 e1 i3 e2 j1 j3 j2 c1 b1 b2 a1 a2 e4 i2 h1 g4 h2 j4',
+    'a3 b3 c2 d1 e4 g4 e3 f1 j1 h1 d2 g3 c1 f2 b1 e2 k2 k3 e1 l2 b2 a2 a1 h2 g1 i3 g2 j2 j3 k1 i1 i2 l1',
+  ].map(solution => solution.split(' '))
+
+  await t.test('三箱拆螺丝保留旧版账号进度和奖励', async () => {
     const state = () => scalar('public.screw_sort_state()')
     const legacy = (level, moves) => scalar('public.screw_sort_complete($1,$2)', [level, moves])
     const complete = (level, moves) => scalar('public.screw_sort_complete_v2($1,$2)', [level, moves])
     const gamePoints = async () => (await scalar('public.my_points_summary()')).game
-    const solutions = [
-      'a1 a2 a3 a4 b1 b2 b3 c1 c2',
-      'a3 b1 b3 c1 c2 d1 c3 b2 a1 a2 d2 d3',
-      'b1 b2 c3 c4 d2 e2 d1 c1 c2 e3 a3 b3 a1 a2 e1',
-      'c1 d3 d4 e1 f3 f1 a3 c2 b1 b2 b3 e2 a2 a1 f2 d1 d2 f4',
-      'b3 c2 d3 g1 e1 f3 f4 g2 f2 a3 c1 b2 b1 a1 a2 d4 e2 f1 d1 d2 g3',
-      'b3 d3 d4 e1 f3 h4 g2 g3 h3 a3 c1 c2 b2 e2 b1 a2 a1 d1 d2 h1 h2 g1 f1 f2',
-      'a3 b3 g2 g3 h3 i1 d2 c2 e3 f1 d1 f2 g1 e1 i3 e2 j1 j3 j2 c1 b1 b2 a1 a2 e4 i2 h1 g4 h2 j4',
-      'a3 b3 c2 d1 e4 g4 e3 f1 j1 h1 d2 g3 c1 f2 b1 e2 k2 k3 e1 l2 b2 a2 a1 h2 g1 i3 g2 j2 j3 k1 i1 i2 l1',
-    ].map(solution => solution.split(' '))
-    assert.equal(solutions.length, levels.length)
+    const solutions = threeBoxSolutions
     const reject = async (action, error) => {
       await db.exec('savepoint expected_error')
       await assert.rejects(action(), error)
@@ -141,24 +144,6 @@ test('全量迁移、社区交易、权限与纠错', async t => {
 
       await login('postgres')
       await applyMigration(upgradeFile)
-      for (const [index, level] of levels.entries()) {
-        const start = startGame(level)
-        const screws = Object.fromEntries(getScrews(level).map(screw => [
-          screw.id,
-          {
-            color: screw.color,
-            blockers: level.plates.flatMap(plate => {
-              const remaining = plate.screws.map(({ id }) => id)
-              return isCovered(level, { ...start, remaining }, screw) ? remaining : []
-            }),
-          },
-        ]))
-        assert.deepEqual(await scalar('private.screw_sort_layout_v2($1)', [index + 1]), { queue: level.queue, screws })
-        const moves = solutions[index]
-        assert.equal(moves.reduce((game, id) => removeScrew(level, game, id), start).status, 'won')
-        assert.equal(await scalar('private.screw_sort_is_win_v2($1,$2)', [index + 1, moves]), true)
-      }
-
       await login('anon')
       await reject(() => complete(1, solutions[0]), /permission denied/)
 
@@ -183,16 +168,11 @@ test('全量迁移、社区交易、权限与纠错', async t => {
       assert.deepEqual(await state(), { completed: 0 })
       assert.deepEqual(await legacy(1, legacySolutions[0]), { completed: 1, awarded: 3 })
       assert.deepEqual(await complete(1, solutions[0]), { completed: 1, awarded: 0 })
-      const secondLevel = levels[1]
-      const hidden = getScrews(secondLevel).find(screw => isCovered(secondLevel, startGame(secondLevel), screw))
-      assert.ok(hidden)
-      const coveredFirst = [hidden.id, ...solutions[1].filter(id => id !== hidden.id)]
+      const coveredFirst = ['a1', ...solutions[1].filter(id => id !== 'a1')]
       await reject(() => complete(2, coveredFirst), /通关记录无效/)
       assert.deepEqual(await complete(2, solutions[1]), { completed: 2, awarded: 3 })
       const overflow = 'a3 b3 d1 e1 e3'.split(' ')
       const overflowingMoves = [...overflow, ...solutions[2].filter(id => !overflow.includes(id))]
-      const thirdLevel = levels[2]
-      assert.equal(overflow.reduce((game, id) => removeScrew(thirdLevel, game, id), startGame(thirdLevel)).status, 'lost')
       await reject(() => complete(3, overflowingMoves), /通关记录无效/)
       assert.deepEqual(await state(), { completed: 2 })
       assert.equal(await gamePoints(), 6)
@@ -208,7 +188,100 @@ test('全量迁移、社区交易、权限与纠错', async t => {
     }
   })
 
-  for (const file of migrationFiles.slice(upgradeIndex)) await applyMigration(file)
+  for (const file of migrationFiles.slice(upgradeIndex, geometryIndex)) await applyMigration(file)
+
+  await t.test('新版板件按客户端几何校验，三代客户端共享进度和奖励', async () => {
+    const state = () => scalar('public.screw_sort_state()')
+    const legacy = (level, moves) => scalar('public.screw_sort_complete($1,$2)', [level, moves])
+    const threeBox = (level, moves) => scalar('public.screw_sort_complete_v2($1,$2)', [level, moves])
+    const complete = (level, moves) => scalar('public.screw_sort_complete_v3($1,$2)', [level, moves])
+    const gamePoints = async () => (await scalar('public.my_points_summary()')).game
+    const solutions = [
+      'a1 a2 a3 b1 b2 b3 c2 c1 d2 d1 e1 e2',
+      'a3 b1 b2 b3 a1 a2 c1 c2 c3 d1 d2 d3',
+      'a3 b1 b2 b3 a1 a2 c1 c3 c4 d1 d2 c2 e1 e2 e3',
+      'a3 b3 c1 c2 b1 b2 a1 d1 d3 d4 e1 a2 e2 d2 f1 f2 f3 f4',
+      'a3 b3 c1 c2 b1 b2 a1 a2 d1 d3 d4 e1 e2 d2 f2 f1 f3 f4 g1 g2 g3',
+      'a3 b3 c1 c2 b1 d3 d4 e1 f3 g2 b2 a1 a2 d1 e2 d2 g1 g3 f1 f2 h1 h2 h3 h4',
+      'a3 b3 c2 d1 d2 c1 b1 b2 a1 a2 e1 e3 f1 e4 f2 e2 g1 g2 g3 g4 i1 h3 i3 j1 j2 i2 h1 h2 j3 j4',
+      'b3 c2 d1 e1 e3 e4 g4 f1 g1 h1 d2 g3 j1 f2 j3 e2 k2 k3 c1 l2 b1 b2 a1 a2 a3 h2 g2 j2 i1 k1 i2 i3 l1',
+    ].map(solution => solution.split(' '))
+    assert.equal(solutions.length, levels.length)
+    const reject = async (action, error) => {
+      await db.exec('savepoint expected_error')
+      await assert.rejects(action(), error)
+      await db.exec('rollback to savepoint expected_error')
+      await db.exec('release savepoint expected_error')
+    }
+
+    await db.exec('begin')
+    try {
+      await login('authenticated', user)
+      assert.deepEqual(await legacy(1, legacySolutions[0]), { completed: 1, awarded: 3 })
+      assert.deepEqual(await threeBox(2, threeBoxSolutions[1]), { completed: 2, awarded: 3 })
+
+      await login('postgres')
+      await applyMigration(geometryFile)
+      for (const [index, level] of levels.entries()) {
+        const start = startGame(level)
+        const screws = Object.fromEntries(getScrews(level).map(screw => [
+          screw.id,
+          {
+            color: screw.color,
+            blockers: level.plates.flatMap(plate => {
+              const remaining = plate.screws.map(({ id }) => id)
+              return isCovered(level, { ...start, remaining }, screw) ? remaining : []
+            }),
+          },
+        ]))
+        assert.deepEqual(await scalar('private.screw_sort_layout_v3($1)', [index + 1]), { queue: level.queue, screws })
+        const moves = solutions[index]
+        assert.equal(moves.reduce((game, id) => removeScrew(level, game, id), start).status, 'won')
+        assert.equal(await scalar('private.screw_sort_is_win_v3($1,$2)', [index + 1, moves]), true)
+      }
+
+      await login('anon')
+      await reject(() => complete(1, solutions[0]), /permission denied/)
+
+      await login('authenticated', user)
+      assert.deepEqual(await state(), { completed: 2 })
+      assert.deepEqual(await complete(2, solutions[1]), { completed: 2, awarded: 0 })
+      assert.equal(await gamePoints(), 6)
+      await reject(() => complete(4, solutions[3]), /请先完成前一关/)
+      const overflow = 'a3 b3 d1 e1 e3'.split(' ')
+      const thirdLevel = levels[2]
+      assert.equal(overflow.reduce((game, id) => removeScrew(thirdLevel, game, id), startGame(thirdLevel)).status, 'lost')
+      await reject(() => complete(3, [...overflow, ...solutions[2].filter(id => !overflow.includes(id))]), /通关记录无效/)
+      assert.equal(await gamePoints(), 6)
+      assert.deepEqual(await complete(3, solutions[2]), { completed: 3, awarded: 3 })
+      assert.deepEqual(await threeBox(3, threeBoxSolutions[2]), { completed: 3, awarded: 0 })
+      assert.deepEqual(await threeBox(4, threeBoxSolutions[3]), { completed: 4, awarded: 3 })
+      assert.deepEqual(await legacy(5, legacySolutions[4]), { completed: 5, awarded: 3 })
+      for (const [index, moves] of solutions.slice(5).entries()) {
+        const level = index + 6
+        assert.deepEqual(await complete(level, moves), { completed: level, awarded: 3 })
+      }
+      assert.equal(await gamePoints(), 24)
+      assert.deepEqual(await state(), { completed: 8 })
+
+      await login('authenticated', second)
+      assert.deepEqual(await state(), { completed: 0 })
+      await reject(() => threeBox(1, solutions[0]), /通关记录无效/)
+      await reject(() => complete(1, threeBoxSolutions[0]), /通关记录无效/)
+      for (const [index, moves] of solutions.entries()) {
+        const level = index + 1
+        assert.deepEqual(await complete(level, moves), { completed: level, awarded: 3 })
+        assert.deepEqual(await complete(level, moves), { completed: level, awarded: 0 })
+      }
+      assert.deepEqual(await state(), { completed: 8 })
+      assert.equal(await gamePoints(), 24)
+    } finally {
+      await db.exec('rollback')
+      await login('postgres')
+    }
+  })
+
+  for (const file of migrationFiles.slice(geometryIndex)) await applyMigration(file)
 
   await t.test('五子棋保留棋局、限制落子权限并原子结算胜负与连胜', async () => {
     const state = () => scalar('public.gomoku_state()')

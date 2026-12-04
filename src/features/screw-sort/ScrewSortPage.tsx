@@ -32,7 +32,7 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
   const { game, moves } = round
   const settlement = useMutation({
     mutationFn: ({ level, moves }: { level: number; moves: string[] }) =>
-      rpc<Settlement>('screw_sort_complete_v2', { p_level: level, p_moves: moves }),
+      rpc<Settlement>('screw_sort_complete_v3', { p_level: level, p_moves: moves }),
     onSuccess: data => {
       if (member) cache.setQueryData(progressKey(member.id), data)
       if (member && data.awarded > 0) {
@@ -107,9 +107,10 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
       <div className="ss-board" key={levelIndex} ref={board} aria-label="拆卸台">
         {level.plates.map((plate, index) => {
           const present = isPlatePresent(game, plate)
-          return <div key={index} className={present ? 'ss-plate' : 'ss-plate ss-plate-removed'} aria-hidden={!present || undefined} style={{
+          return <div key={index} className={present ? 'ss-plate' : 'ss-plate ss-plate-removed'} aria-hidden={!present || undefined} data-finish={plate.finish} style={{
             left: `${plate.x}%`, top: `${plate.y}%`, width: `${plate.w}%`, height: `${plate.h}%`,
             '--ss-angle': `${plate.angle}deg`,
+            '--ss-plastic-face': plate.tint,
             '--ss-outline': `polygon(${plate.shape.map(([x, y]) => `${x}% ${y}%`).join(', ')})`,
           } as CSSProperties}>
             <span className="ss-plate-face" aria-hidden="true" />

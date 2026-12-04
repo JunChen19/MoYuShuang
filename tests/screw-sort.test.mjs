@@ -5,14 +5,14 @@ import {
 } from '../src/features/screw-sort/model.ts'
 
 const solutions = [
-  'a1 a2 a3 a4 b1 b2 b3 c1 c2',
+  'a1 a2 a3 b1 b2 b3 c2 c1 d2 d1 e1 e2',
   'a3 b1 b3 c1 c2 d1 c3 b2 a1 a2 d2 d3',
-  'b1 b2 c3 c4 d2 e2 d1 c1 c2 e3 a3 b3 a1 a2 e1',
-  'c1 d3 d4 e1 f3 f1 a3 c2 b1 b2 b3 e2 a2 a1 f2 d1 d2 f4',
-  'b3 c2 d3 g1 e1 f3 f4 g2 f2 a3 c1 b2 b1 a1 a2 d4 e2 f1 d1 d2 g3',
-  'b3 d3 d4 e1 f3 h4 g2 g3 h3 a3 c1 c2 b2 e2 b1 a2 a1 d1 d2 h1 h2 g1 f1 f2',
+  'b1 b2 c1 c3 c4 d2 e2 d1 c2 e3 a3 b3 a1 a2 e1',
+  'c1 d1 d3 d4 e1 f3 f1 a3 c2 b1 b3 e2 b2 a1 f2 a2 d2 f4',
+  'b3 c2 d1 d3 g1 e1 f3 f4 g2 f2 a3 c1 b2 b1 a1 a2 e2 f1 d2 d4 g3',
+  'b3 d3 d4 e1 f3 h4 g2 d1 g3 h3 c1 c2 e2 a3 b1 g1 b2 a1 a2 f1 h1 d2 f2 h2',
   'a3 b3 g2 g3 h3 i1 d2 c2 e3 f1 d1 f2 g1 e1 i3 e2 j1 j3 j2 c1 b1 b2 a1 a2 e4 i2 h1 g4 h2 j4',
-  'a3 b3 c2 d1 e4 g4 e3 f1 j1 h1 d2 g3 c1 f2 b1 e2 k2 k3 e1 l2 b2 a2 a1 h2 g1 i3 g2 j2 j3 k1 i1 i2 l1',
+  'b3 c2 d1 e1 e3 e4 g4 f1 g1 h1 d2 g3 j1 f2 j3 e2 k2 k3 c1 l2 b1 b2 a1 a2 a3 h2 g2 j2 i1 k1 i2 i3 l1',
 ]
 
 const play = (level, game, moves) => moves.reduce((state, id) => {
@@ -52,6 +52,21 @@ test('椭圆板按真实轮廓遮挡，留出外接矩形的空角', () => {
   assert.equal(isCovered({ ...level, plates: [{ ...bottom, x: cover.x, y: cover.y }, cover] }, start, screw), true)
 })
 
+test('首关与终关均有五种几何板形，并沿用各自比例与不同尺寸', () => {
+  const requested = ['circle', 'triangle', 'ellipse', 'square', 'rectangle']
+  assert.deepEqual(levels[0].plates.map(plate => plate.outline), requested)
+  for (const level of [levels[0], levels.at(-1)]) {
+    for (const outline of requested) {
+      const plate = level.plates.find(candidate => candidate.outline === outline)
+      assert.ok(plate, `${level.name} ${outline}`)
+      if (outline === 'circle' || outline === 'square') assert.equal(plate.w, plate.h)
+      if (outline === 'ellipse' || outline === 'rectangle') assert.ok(plate.w > plate.h * 1.5)
+    }
+    const areas = level.plates.map(plate => plate.w * plate.h)
+    assert.ok(Math.max(...areas) > Math.min(...areas) * 3)
+  }
+})
+
 test('满盒接走暂存的同色螺丝，超过三颗时保留余量并继续换盒', () => {
   const level = levels[7]
   const start = startGame(level)
@@ -66,8 +81,8 @@ test('满盒接走暂存的同色螺丝，超过三颗时保留余量并继续�
 test('后三关第五个暂存孔占用后判负，重开恢复盘面', () => {
   for (const [index, moves] of [
     [5, ['a3', 'c1', 'c2', 'b1', 'b2']],
-    [6, ['c2', 'd1', 'e3', 'f1', 'f2']],
-    [7, ['d2', 'f1', 'f2', 'e2', 'g3']],
+    [6, ['c2', 'd1', 'e1', 'e3', 'f1']],
+    [7, ['d2', 'f1', 'f2', 'e2', 'g1']],
   ]) {
     const level = levels[index]
     const start = startGame(level)
@@ -133,7 +148,7 @@ test('后续关卡逐步增加螺丝、遮挡与叠板深度，露出的螺丝�
       }
     }
   }
-  assert.deepEqual(counts, [9, 12, 15, 18, 21, 24, 30, 33])
-  assert.deepEqual(blocked, [0, 2, 3, 5, 5, 7, 8, 9])
+  assert.deepEqual(counts, [12, 12, 15, 18, 21, 24, 30, 33])
+  assert.deepEqual(blocked, [0, 2, 3, 5, 5, 7, 8, 11])
   assert.deepEqual(depths, [1, 2, 2, 3, 3, 3, 4, 4])
 })
