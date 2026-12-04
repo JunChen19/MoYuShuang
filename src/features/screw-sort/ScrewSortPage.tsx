@@ -32,7 +32,7 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
   const { game, moves } = round
   const settlement = useMutation({
     mutationFn: ({ level, moves }: { level: number; moves: string[] }) =>
-      rpc<Settlement>('screw_sort_complete', { p_level: level, p_moves: moves }),
+      rpc<Settlement>('screw_sort_complete_v2', { p_level: level, p_moves: moves }),
     onSuccess: data => {
       if (member) cache.setQueryData(progressKey(member.id), data)
       if (member && data.awarded > 0) {
@@ -109,8 +109,10 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
           const present = isPlatePresent(game, plate)
           return <div key={index} className={present ? 'ss-plate' : 'ss-plate ss-plate-removed'} aria-hidden={!present || undefined} style={{
             left: `${plate.x}%`, top: `${plate.y}%`, width: `${plate.w}%`, height: `${plate.h}%`,
-            '--ss-angle': `${plate.angle}deg`, '--ss-tint': plate.tint,
+            '--ss-angle': `${plate.angle}deg`,
+            '--ss-outline': `polygon(${plate.shape.map(([x, y]) => `${x}% ${y}%`).join(', ')})`,
           } as CSSProperties}>
+            <span className="ss-plate-face" aria-hidden="true" />
             {plate.screws.map(screw => {
               const attached = game.remaining.includes(screw.id)
               const covered = attached && isCovered(level, game, screw)
@@ -121,6 +123,7 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
                 data-screw={screw.id}
                 className="ss-screw"
                 aria-label={`${colors[screw.color].name}螺丝${covered ? '（被遮挡）' : ''}`}
+                hidden={covered}
                 disabled={covered || game.status !== 'playing'}
                 onClick={event => playScrew(screw.id, event.detail === 0)}
                 style={{ ...position, ...screwColor(screw.color) }}
@@ -159,7 +162,7 @@ function Workshop({ member }: { member?: { id: string; completed: number } }) {
       </div>
       <details className="ss-help">
         <summary><CircleHelp size={15} aria-hidden="true" />玩法说明</summary>
-        <p>点击露出的螺丝。能配对的螺丝直接装盒，每盒装满三颗就会换盒。其他颜色先放进暂存位，匹配的盒子出现后会自动归位。拆完一块板上的螺丝，板就会掉落。第五个暂存位被占用时，本关结束。</p>
+        <p>点击露出的螺丝。同时开放三个分类盒。能配对的螺丝直接装盒，每盒装满三颗就会换盒。其他颜色先放进暂存位，匹配的盒子出现后会自动归位。拆完一块板上的螺丝，板就会掉落。第五个暂存位被占用时，本关结束。</p>
         <p>{member ? '每关首次通关可获得 3 个小鱼干。' : '登录后可按账号保存通关进度，并领取首次通关奖励。'}</p>
       </details>
     </section>
