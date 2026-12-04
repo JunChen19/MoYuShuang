@@ -7,6 +7,6 @@
 .fishery-nav button{border:0;background:transparent;color:#38574e;gap:6px;border-radius:9px;padding:9px 16px;font-weight:650}
 .fishery-nav button[aria-pressed=true]{background:white;color:#114f47;box-shadow:0 1px 4px #153e3619}
 .fishery-catch{border:1px solid #b2d6c2;background:#f1faf2;display:flex;align-items:center;gap:18px;padding:20px;border-radius:18px;margin-bottom:14px}
-.fishery-specimen{width:100px;min-width:62px;flex-shrink:0}.fishery-catch h2{margin:4px 0}.fishery-actions{flex-wrap:wrap;gap:8px;margin-top:12px}.fishery-actions .primary{background:#136459}
+.fishery-specimen{width:clamp(120px,22%,225px);flex-shrink:0;border-radius:12px;background:radial-gradient(ellipse at 40% 20%,#43786d,#142b37);padding:4px}.fishery-catch h2{margin:4px 0}.fishery-actions{flex-wrap:wrap;gap:8px;margin-top:12px}.fishery-actions .primary{background:#136459}
 .fishery-feedback{margin:12px 0;color:#215e50}.fishery-feedback:empty{display:none}.fishery-save{display:block;margin:16px 0;color:#536a62}
-@media(max-width:600px){.fishery-nav{width:100%}.fishery-nav button{flex:1;justify-content:center;padding:10px 0}.fishery-catch{padding:14px;gap:10px}.fishery-specimen{width:62px}.fishery-actions button{padding:8px 10px}}
+@media(max-width:600px){.fishery-nav{width:100%}.fishery-nav button{flex:1;justify-content:center;padding:10px 0}.fishery-catch{padding:14px;gap:10px}.fishery-specimen{width:clamp(76px,25%,115px)}.fishery-actions button{padding:8px 10px}}

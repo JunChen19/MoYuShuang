@@ -49,7 +49,7 @@ function Fishery({owner}: {owner:string}) {
       : !ready ? <p role="status">正在读取本机鱼缸…</p> : tab === 'dock' ? <>
       {pending && <section className="fishery-catch" aria-label="本次渔获">
         <div className="fishery-specimen"><FishArt fish={pending}/></div>
-        <div><small>本次渔获 · {pending.rarity}</small><h2>{pending.name}</h2><p>{pending.description}</p>
+        <div><small>本次渔获 · {pending.rarity}{save.pendingSpecimen && ` · ${save.pendingSpecimen.lengthCm.toFixed(1)} 厘米`}</small><h2>{pending.name}</h2><p>{pending.description}</p>
         <div className="fishery-actions">
           <button className="primary" disabled={working || save.tank.length>=capacity} onClick={()=>void act(fishery.keep,'新住客已游进鱼缸。')}><Fish size={17}/>{save.tank.length>=capacity?'鱼缸已满':'放进鱼缸'}</button>
           <button className="secondary" disabled={working} onClick={()=>void act(fishery.sell,'鱼币已到账。')}>兑换 {pending.value} 鱼币</button>
