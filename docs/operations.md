@@ -26,13 +26,13 @@
 ### 后端
 
 1. 在专用 Supabase 项目中启用 Auth 和 Storage，设置生产站点 URL，关闭原生公开注册和 Email signup，将 Auth 最低密码长度配置为至少 8，并使其与首次初始化口令兼容。确认项目 API 暴露 `public`，并在应用迁移前启用 `pg_cron`。`supabase/config.toml` 是本机配置，托管项目在 Dashboard 中核对对应设置。
-2. 登录 Supabase CLI，链接部署目标，预览迁移后执行迁移。以下命令从仓库根目录执行，替换项目引用。[Supabase CLI 命令](https://supabase.com/docs/reference/cli/introduction)
+2. 登录 Supabase CLI，链接部署目标，预览迁移后执行迁移。以下命令适用于 Supabase CLI 3，从仓库根目录执行，替换项目引用。[Supabase CLI 命令](https://supabase.com/docs/reference/cli/introduction)
 
    ```sh
    supabase login
    supabase link --project-ref YOUR_PROJECT_REF
-   supabase db push --dry-run
-   supabase db push
+   supabase db push --remote --dry-run
+   supabase db push --remote
    ```
 
 3. 在 Dashboard 的 Edge Function Secrets 中配置 [Edge 变量](#edge-变量)，或使用 `supabase secrets set --env-file /secure/path/edge.env` 导入由密钥管理器生成的受保护文件。按仓库配置部署三个函数，保留 `verify_jwt = false`。

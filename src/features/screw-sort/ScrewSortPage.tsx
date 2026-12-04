@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, CircleHelp, RotateCcw, Wrench } from 'lucide-react'
 import { useViewer } from '../../app/viewer'
+import { rpc } from '../../lib/api'
 import { colors, getScrews, isCovered, isPlatePresent, levels, removeScrew, startGame, trayCapacity, type Color } from './model'
 import './screw-sort.css'
 
@@ -17,9 +19,30 @@ function readLevel(key: string) {
   }
 }
 
-function Workshop({ storageKey }: { storageKey: string }) {
-  const [levelIndex, setLevelIndex] = useState(() => readLevel(storageKey))
-  const [game, setGame] = useState(() => startGame(levels[levelIndex]))
+const guestStorageKey = 'moyushuang:screw-sort:guest'
+const progressKey = (userId: string) => ['screw-sort', userId]
+type Progress = { completed: number }
+type Settlement = Progress & { awarded: number }
+
+function Workshop({ member }: { member?: { id: string; completed: number } }) {
+  const cache = useQueryClient()
+  const [levelIndex, setLevelIndex] = useState(() => member ? Math.min(member.completed, levels.length - 1) : readLevel(guestStorageKey))
+  const [round, setRound] = useState(() => ({ game: startGame(levels[levelIndex]), moves: [] as string[] }))
+  const [campaignComplete, setCampaignComplete] = useState(() => member?.completed === levels.length)
+  const { game, moves } = round
+  const settlement = useMutation({
+    mutationFn: ({ level, moves }: { level: number; moves: string[] }) =>
+      rpc<Settlement>('screw_sort_complete', { p_level: level, p_moves: moves }),
+    onSuccess: data => {
+      if (member) cache.setQueryData(progressKey(member.id), data)
+      if (member && data.awarded > 0) {
+        void cache.invalidateQueries({ queryKey: ['rankings'] })
+        void cache.invalidateQueries({ queryKey: ['profile-points', member.id] })
+        void cache.invalidateQueries({ queryKey: ['profile-history', member.id] })
+      }
+    },
+  })
+  const { data: receipt, isPending: settling, isError: settlementFailed, mutate: settle, reset: resetSettlement } = settlement
   const board = useRef<HTMLDivElement>(null)
   const restoreFocus = useRef(false)
   const level = levels[levelIndex]
@@ -28,26 +51,47 @@ function Workshop({ storageKey }: { storageKey: string }) {
 
   useLayoutEffect(() => {
     if (!restoreFocus.current) return
+    const target = board.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    if (!target) return
     restoreFocus.current = false
-    board.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
-  }, [game])
+    target.focus()
+  }, [game, settling, settlementFailed, receipt])
 
   function openLevel(index: number, keyboard: boolean) {
     restoreFocus.current = keyboard
     setLevelIndex(index)
-    setGame(startGame(levels[index]))
+    setRound({ game: startGame(levels[index]), moves: [] })
+    setCampaignComplete(false)
+    resetSettlement()
+    if (member) return
     try {
-      localStorage.setItem(storageKey, String(index))
+      localStorage.setItem(guestStorageKey, String(index))
     } catch {
       // The game remains available when the browser restricts storage.
     }
   }
 
+  function playScrew(id: string, keyboard: boolean) {
+    const next = removeScrew(level, game, id)
+    if (next === game) return
+    const nextMoves = [...moves, id]
+    restoreFocus.current = keyboard
+    setRound({ game: next, moves: nextMoves })
+    if (member && next.status === 'won') settle({ level: levelIndex + 1, moves: nextMoves })
+  }
+
+  if (campaignComplete) return (
+    <ScrewSortNotice heading="全部关卡已完成" message="每关首次通关的奖励已记入账号。"
+      action="再玩一轮" onAction={() => openLevel(0, false)} />
+  )
+
+  const awaitingSettlement = Boolean(member && game.status === 'won' && !receipt)
+
   return (
     <section className="ss-workshop" aria-label="拧螺丝">
       <header className="ss-heading">
         <div className="ss-title"><span className="ss-title-icon"><Wrench size={19} aria-hidden="true" /></span><div><h1>拧螺丝</h1><p>第 {levelIndex + 1} 关 · {level.name}</p></div></div>
-        <button type="button" className="ss-action" onClick={() => setGame(startGame(level))}><RotateCcw size={15} aria-hidden="true" />重开</button>
+        <button type="button" className="ss-action" disabled={awaitingSettlement} onClick={() => openLevel(levelIndex, false)}><RotateCcw size={15} aria-hidden="true" />重开</button>
       </header>
       <div className="ss-progress"><label htmlFor="ss-progress">拆卸进度</label><progress id="ss-progress" value={removed} max={total} /><span>{removed} / {total}</span></div>
 
@@ -78,10 +122,7 @@ function Workshop({ storageKey }: { storageKey: string }) {
                 className="ss-screw"
                 aria-label={`${colors[screw.color].name}螺丝${covered ? '（被遮挡）' : ''}`}
                 disabled={covered || game.status !== 'playing'}
-                onClick={event => {
-                  restoreFocus.current = event.detail === 0
-                  setGame(previous => removeScrew(level, previous, screw.id))
-                }}
+                onClick={event => playScrew(screw.id, event.detail === 0)}
                 style={{ ...position, ...screwColor(screw.color) }}
               /> : <span className="ss-empty-screw" key={screw.id} style={position} aria-hidden="true" />
             })}
@@ -90,10 +131,19 @@ function Workshop({ storageKey }: { storageKey: string }) {
         {game.status !== 'playing' && <div className="ss-overlay">
           <div className="ss-result" role="status">
             <h2>{game.status === 'won' ? '拆卸完成' : '暂存位已满'}</h2>
-            <p>{game.status === 'lost' ? '优先拆能装盒的螺丝，给其他颜色留出空间。' : levelIndex === levels.length - 1 ? '全部关卡已完成。' : '所有螺丝均已归位。'}</p>
-            <button type="button" className="ss-action ss-primary" onClick={event => openLevel(game.status === 'lost' ? levelIndex : (levelIndex + 1) % levels.length, event.detail === 0)}>
-              {game.status === 'lost' ? '重试本关' : levelIndex === levels.length - 1 ? '再玩一轮' : '下一关'}<ArrowRight size={16} aria-hidden="true" />
-            </button>
+            {awaitingSettlement ? <>
+              <p>{settlementFailed ? '保存通关进度失败，请重试。' : '正在保存通关进度…'}</p>
+              {settlementFailed && <button type="button" className="ss-action ss-primary" onClick={event => {
+                restoreFocus.current = event.detail === 0
+                settle({ level: levelIndex + 1, moves })
+              }}>重试保存</button>}
+            </> : <>
+              <p>{game.status === 'lost' ? '优先拆能装盒的螺丝，给其他颜色留出空间。' : levelIndex === levels.length - 1 ? '全部关卡已完成。' : '所有螺丝均已归位。'}</p>
+              {receipt && receipt.awarded > 0 && <p className="ss-reward">+{receipt.awarded} 小鱼干</p>}
+              <button type="button" className="ss-action ss-primary" onClick={event => openLevel(game.status === 'lost' ? levelIndex : (levelIndex + 1) % levels.length, event.detail === 0)}>
+                {game.status === 'lost' ? '重试本关' : levelIndex === levels.length - 1 ? '再玩一轮' : '下一关'}<ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </>}
           </div>
         </div>}
       </div>
@@ -110,13 +160,39 @@ function Workshop({ storageKey }: { storageKey: string }) {
       <details className="ss-help">
         <summary><CircleHelp size={15} aria-hidden="true" />玩法说明</summary>
         <p>点击露出的螺丝。能配对的螺丝直接装盒，每盒装满三颗就会换盒。其他颜色先放进暂存位，匹配的盒子出现后会自动归位。拆完一块板上的螺丝，板就会掉落。第五个暂存位被占用时，本关结束。</p>
+        <p>{member ? '每关首次通关可获得 3 个小鱼干。' : '登录后可按账号保存通关进度，并领取首次通关奖励。'}</p>
       </details>
     </section>
   )
 }
 
+function ScrewSortNotice({ heading, message, action, onAction }: { heading: string; message: string; action?: string; onAction?: () => void }) {
+  return <section className="ss-workshop ss-notice" aria-label="拧螺丝">
+    <div className="ss-result" role="status">
+      <h1>{heading}</h1>
+      <p>{message}</p>
+      {action && <button type="button" className="ss-action ss-primary" onClick={onAction}>{action}</button>}
+    </div>
+  </section>
+}
+
+function MemberWorkshop({ userId }: { userId: string }) {
+  const progress = useQuery({
+    queryKey: progressKey(userId),
+    queryFn: () => rpc<Progress>('screw_sort_state'),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  })
+  if (progress.isError) return <ScrewSortNotice heading="拧螺丝" message="读取账号进度失败。" action="重试读取" onAction={() => void progress.refetch()} />
+  if (progress.isPending || (progress.isFetching && !progress.isFetchedAfterMount)) {
+    return <ScrewSortNotice heading="拧螺丝" message="正在读取账号进度…" />
+  }
+  return <Workshop member={{ id: userId, completed: progress.data.completed }} />
+}
+
 export function ScrewSortPage() {
-  const { user } = useViewer()
-  const storageKey = `moyushuang:screw-sort:${user?.id ?? 'guest'}`
-  return <Workshop key={storageKey} storageKey={storageKey} />
+  const { user, loading } = useViewer()
+  if (loading) return <ScrewSortNotice heading="拧螺丝" message="正在读取登录状态…" />
+  return user ? <MemberWorkshop key={user.id} userId={user.id} /> : <Workshop key="guest" />
 }

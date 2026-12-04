@@ -141,3 +141,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ss-plate, .ss-progress progress::-webkit-progress-value { transition: none; }
 }
+.ss-notice { padding-block: 34px; }
+.ss-notice h1 { margin: 0; color: var(--ss-ink); font-size: 24px; }
+.ss-result .ss-reward { color: #ffce83; font-weight: 750; }

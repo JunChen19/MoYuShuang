@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
+import { getScrews, isCovered, levels, startGame } from '../src/features/screw-sort/model.ts'
 
 // Supabase supplies these schemas and roles in production. All application DDL below is the real migration set.
 const platform = `
@@ -40,6 +41,80 @@ test('全量迁移、社区交易、权限与纠错', async t => {
     await scalar('public.account_ensure_profile($1)',[id])
   }
   await db.query("insert into private.member_roles(user_id,role) values ($1,'admin')",[admin])
+
+  await t.test('拆螺丝验证盘面、按账号保留进度并按关卡结算鱼干', async () => {
+    const state = () => scalar('public.screw_sort_state()')
+    const complete = (level, moves) => scalar('public.screw_sort_complete($1,$2)', [level, moves])
+    const solutions = [
+      'a3 a4 b1 b3 b4 c1 c2 c3 c4 a1 a2 b2',
+      'b2 b3 b4 c1 c2 c3 c4 a2 a3 b1 a1 a4',
+      'a1 a3 c1 c3 d1 d2 d3 b3 c2 a2 b1 b2',
+      'a1 c1 d1 d3 e1 e2 e3 d2 a3 b3 c2 c3 a2 b1 b2',
+      'b3 c3 d1 e1 e2 f1 f2 f3 b1 e3 c2 d2 d3 a1 c1 a2 a3 b2',
+    ].map(solution => solution.split(' '))
+
+    for (const [index, level] of levels.entries()) {
+      const start = startGame(level)
+      const screws = Object.fromEntries(getScrews(level).map(screw => [
+        screw.id,
+        {
+          color: screw.color,
+          blockers: level.plates.flatMap(plate => {
+            const remaining = plate.screws.map(({ id }) => id)
+            return isCovered(level, { ...start, remaining }, screw) ? remaining : []
+          }),
+        },
+      ]))
+      assert.deepEqual(await scalar('private.screw_sort_layout($1)', [index + 1]), { queue: level.queue, screws })
+    }
+
+    await login('anon')
+    await assert.rejects(state(), /permission denied/)
+    await assert.rejects(complete(1, solutions[0]), /permission denied/)
+
+    await login('authenticated', user)
+    assert.deepEqual(await state(), { completed: 0 })
+    await assert.rejects(complete(2, solutions[1]), /请先完成前一关/)
+    await assert.rejects(complete(6, []), /关卡不存在/)
+    await assert.rejects(complete(1, null), /通关记录无效/)
+    await assert.rejects(complete(1, [...solutions[0].slice(0, -1), 'a3']), /通关记录无效/)
+    await assert.rejects(complete(1, ['a1', ...solutions[0].filter(id => id !== 'a1')]), /通关记录无效/)
+    await assert.rejects(complete(1, 'a3 a4 b1 b4 c1 c2 c3 c4 a1 b3 a2 b2'.split(' ')), /通关记录无效/)
+    await assert.rejects(db.query('select * from private.screw_sort_players'), /permission denied/)
+    assert.deepEqual(await state(), { completed: 0 })
+    assert.equal((await scalar('public.my_points_summary()')).game, 0)
+
+    await db.exec('begin')
+    try {
+      for (const [index, sequence] of solutions.entries()) {
+        const level = index + 1
+        assert.deepEqual(await complete(level, sequence), { completed: level, awarded: 3 })
+        assert.deepEqual(await complete(level, sequence), { completed: level, awarded: 0 })
+        assert.deepEqual(await state(), { completed: level })
+      }
+      assert.deepEqual(await complete(1, solutions[0]), { completed: 5, awarded: 0 })
+      assert.equal((await scalar('public.my_points_summary()')).game, 15)
+
+      await login('authenticated', second)
+      assert.deepEqual(await state(), { completed: 0 })
+      assert.equal((await scalar('public.my_points_summary()')).game, 0)
+      assert.deepEqual(await complete(1, solutions[0]), { completed: 1, awarded: 3 })
+
+      await login('postgres')
+      const { rows } = await db.query(`
+        select user_id, category, amount, reason, detail->>'kind' as kind,
+          (detail->>'level')::int as level, business_day = (now() at time zone 'Asia/Shanghai')::date as shanghai_day
+        from private.points_ledger where event like 'screw-sort:%' order by id
+      `)
+      const expected = [...Array(5)].map((_, index) => [user, index + 1]).concat([[second, 1]])
+      assert.deepEqual(rows, expected.map(([user_id, level]) => ({
+        user_id, category: 'game', amount: 3, reason: '拆螺丝通关', kind: 'screw-sort', level, shanghai_day: true,
+      })))
+    } finally {
+      await db.exec('rollback')
+      await login('postgres')
+    }
+  })
 
   await t.test('五子棋保留棋局、限制落子权限并原子结算胜负与连胜', async () => {
     const state = () => scalar('public.gomoku_state()')
