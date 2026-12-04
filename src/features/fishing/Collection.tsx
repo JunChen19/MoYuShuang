@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from 'react'
-import { Castle, Check, Coins, FishSymbol, FishingRod, Lamp, Maximize2, Shell, Sprout } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { Castle, Check, Coins, FishSymbol, FishingRod, Lamp, Maximize2, Sprout } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { canBuy, collectionScore, FISH, SHOP } from './model'
 import type { Fish, useFishery } from './model'
@@ -10,6 +10,8 @@ import './fishing-collection.css'
 type Fishery = ReturnType<typeof useFishery>
 type CloudCollection = ReturnType<typeof useCloudCollection>
 type Tab = 'tank' | 'shop' | 'catalog'
+
+const Aquarium = lazy(() => import('./Aquarium'))
 
 const fishById = new Map(FISH.map(fish => [fish.id, fish]))
 const decorationIcons = { coral: Sprout, castle: Castle, 'jelly-lamp': Lamp }
@@ -42,67 +44,34 @@ function Rarity({ rarity }: { rarity: Fish['rarity'] }) {
   return <span className="fish-rarity" data-rarity={rarity}>{rarity}</span>
 }
 
-function AquariumDecorations({ decorations }: { decorations: string[] }) {
-  return (
-    <div className="fish-aquarium-decorations" aria-hidden="true">
-      <span className="fish-aquarium-reed fish-aquarium-reed-left"><i /><i /><i /></span>
-      <span className="fish-aquarium-reed fish-aquarium-reed-right"><i /><i /><i /></span>
-      {decorations.includes('coral') && <span className="fish-aquarium-coral"><i /><i /><i /></span>}
-      {decorations.includes('castle') && <span className="fish-aquarium-castle"><i /><i /><i /></span>}
-      {decorations.includes('jelly-lamp') && <span className="fish-aquarium-lamp"><i /><i /><i /></span>}
-      <span className="fish-aquarium-pebble fish-aquarium-pebble-left" />
-      <span className="fish-aquarium-pebble fish-aquarium-pebble-right" />
-    </div>
-  )
-}
-
 function Tank({ fishery }: { fishery: Fishery }) {
   const { save, capacity, sellFromTank } = fishery
   const { busy, error, run } = useCollectionAction('出售失败，请重试。')
-  const fishInTank = save.tank.flatMap((id, index) => {
-    const fish = fishById.get(id)
-    return fish ? [{ fish, index }] : []
+  const fishInTank = save.specimens.flatMap((specimen, index) => {
+    const fish = fishById.get(specimen.id)
+    return fish ? [{ fish, specimen, index }] : []
   })
 
   return (
     <section className="fishing-collection" aria-labelledby="fish-tank-title">
       <div className="fish-collection-heading">
-        <div>
-          <h2 id="fish-tank-title">我的鱼缸</h2>
-          <p>钓到的鱼会在这里游动。</p>
-        </div>
+        <h2 id="fish-tank-title">我的鱼缸</h2>
         <span className="fish-collection-count" aria-label={`鱼缸容量 ${save.tank.length} / ${capacity}`}>
           <FishSymbol size={17} aria-hidden="true" /> {save.tank.length} / {capacity}
         </span>
       </div>
-      <div className="fish-aquarium" data-level={save.tankLevel} data-full={save.tank.length >= capacity}>
-        <div className="fish-aquarium-sand" aria-hidden="true" />
-        <AquariumDecorations decorations={save.decorations} />
-        <span className="fish-aquarium-bubbles" aria-hidden="true"><i /><i /><i /></span>
-        {fishInTank.map(({ fish, index }) => {
-          const duration = 17 + (index % 5) * 2.1
-          const style = {
-            '--swim-depth': `${17 + (index * 13 % 49)}%`,
-            '--swim-seconds': `${duration}s`,
-            '--swim-delay': `-${(index * 4.1 + 2.3) % duration}s`,
-            '--swim-size': `${60 + (index % 4) * 10}px`,
-            '--swim-rest': `${11 + (index * 27 % 74)}%`,
-          } as CSSProperties
-          return <div className="fish-aquarium-swimmer" key={index} style={style}><FishArt fish={fish} /></div>
-        })}
-        {fishInTank.length === 0 && <div className="fish-aquarium-empty">
-          <Shell size={30} aria-hidden="true" />
-          <p>鱼缸空空，去钓一条鱼吧。</p>
-        </div>}
-      </div>
+      <Suspense fallback={<p className="aquarium-loading" role="status">正在打开鱼缸…</p>}>
+        <Aquarium specimens={save.specimens} decorations={save.decorations} level={save.tankLevel} />
+      </Suspense>
+      {fishInTank.length === 0 && <p className="fish-tank-invitation">钓到鱼后选择「放进鱼缸」，就能在这里看它游动。</p>}
       {error && <p className="fish-collection-error" role="alert">{error}</p>}
       {fishInTank.length > 0 && (
         <ul className="fish-tank-list" aria-label="鱼缸里的鱼">
-          {fishInTank.map(({ fish, index }) => <li className="fish-tank-item" key={index}>
+          {fishInTank.map(({ fish, specimen, index }) => <li className="fish-tank-item" key={specimen.token}>
             <div className="fish-tank-thumb"><FishArt fish={fish} /></div>
             <div className="fish-tank-info">
               <strong>{fish.name}</strong>
-              <Rarity rarity={fish.rarity} />
+              <small>{specimen.lengthCm.toFixed(1)} 厘米 · {fish.rarity}</small>
             </div>
             <button type="button" className="fish-collection-button" aria-label={`出售${fish.name}，${fish.value} 鱼币`} disabled={busy} onClick={() => void run(() => sellFromTank(index))}>
               出售 <span>{fish.value} <Coins size={14} aria-hidden="true" /></span>

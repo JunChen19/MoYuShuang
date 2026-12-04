@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowDownToLine, Clock3, Fish as FishIcon, Waves } from 'lucide-react'
 import { drawFish, type Fish } from './model'
+import FishArt from './FishArt'
 import './angling.css'
 
 type Phase = 'ready' | 'charging' | 'waiting' | 'reeling' | 'caught' | 'escaped'
@@ -47,40 +48,19 @@ const stageHint: Partial<Record<Phase, string>> = {
   reeling: '拖动滑块跟住目标区，也可以用方向键。',
   escaped: '再抛一竿，尽量让滑块留在目标区内。',
 }
-const sceneryFish = [
-  { x: 11, y: 64, scale: .65, delay: -2 }, { x: 24, y: 77, scale: .86, delay: -1 },
-  { x: 31, y: 58, scale: .45, delay: -3 }, { x: 65, y: 69, scale: .74, delay: -4 },
-  { x: 76, y: 60, scale: .48, delay: -6 }, { x: 84, y: 84, scale: .68, delay: -5 },
-]
-
 function Pond({ attempt }: { attempt: Attempt }) {
   const drifting = attempt.phase === 'reeling'
   const inWater = drifting || attempt.phase === 'waiting'
   const x = drifting ? 20 + attempt.target * .6 : 34 + attempt.power * .26
-  const layout = { '--float-x': `${x}%`, '--fish-color': attempt.fish?.color } as CSSProperties
+  const layout = { '--float-x': `${x}%` } as CSSProperties
 
   return <div className="angling-pond" style={layout} data-phase={attempt.phase} aria-hidden="true">
-    <div className="angling-sun" />
-    <div className="angling-cloud angling-cloud-one" />
-    <div className="angling-cloud angling-cloud-two" />
-    <div className="angling-ridge angling-ridge-back" />
-    <div className="angling-ridge angling-ridge-front" />
-    <div className="angling-shore" />
-    <div className="angling-water" />
-    <div className="angling-light" />
-    <div className="angling-shimmer angling-shimmer-one" />
-    <div className="angling-shimmer angling-shimmer-two" />
-    <div className="angling-shimmer angling-shimmer-three" />
-    <div className="angling-reeds angling-reeds-one"><i /><i /><i /><i /></div>
-    <div className="angling-reeds angling-reeds-two"><i /><i /><i /></div>
-    {sceneryFish.map(({ x, y, scale, delay }) =>
-      <i className="angling-fish" key={x} style={{
-        left: `${x}%`, top: `${y}%`, '--fish-scale': scale, '--fish-delay': `${delay}s`,
-      } as CSSProperties} />)}
+    <img className="angling-lake" src={`${import.meta.env.BASE_URL}fishing/dock.webp`}
+      alt="" width={1800} height={693} draggable={false} />
     {inWater && <>
       <div className="angling-ripple" />
       <div className="angling-float"><i /></div>
-      {drifting && <i className="angling-fish angling-hooked-fish" />}
+      {drifting && attempt.fish && <div className="angling-hooked-fish"><FishArt fish={attempt.fish}/></div>}
     </>}
   </div>
 }

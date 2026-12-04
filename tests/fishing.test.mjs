@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFisheryAction as apply, canBuy, collectionScore, discoveredFish, drawFish, FISH, newFishery } from '../src/features/fishing/model.ts'
+import { applyFisheryAction as apply, canBuy, collectionScore, discoveredFish, drawFish, FISH, newFishery, restoreFishery } from '../src/features/fishing/model.ts'
 
 const catchFish = (save, id) => apply(save, { type: 'catch', id, revision: save.revision })
 const resolveCatch = (save, type) => apply(save, { type, token: save.pending.token })
@@ -77,4 +77,47 @@ test('合并图鉴时每种鱼只计一次，且不改写本机钓获次数', ()
   assert.deepEqual(seen, { goldfish: 7, koi: 2, mint: 0, unknown: 3 })
   assert.equal(collectionScore(['goldfish', 'koi', 'star', 'star']), 14)
   assert.equal(collectionScore(FISH.map(fish => fish.id)), 100)
+})
+
+test('24 种鱼的体长各有范围，每次捕获只测量一次并保留到入缸和重新读取', t => {
+  assert.equal(new Set(FISH.map(fish => fish.lengthRangeCm.join(':'))).size, 24)
+  const random = t.mock.method(Math, 'random', () => .367)
+  let save = newFishery()
+  for (const fish of FISH) {
+    const [min, max] = fish.lengthRangeCm
+    assert.ok(min > 0 && max > min)
+    const caught = catchFish(save, fish.id)
+    const specimen = caught.pending
+    assert.ok(specimen.lengthCm >= min && specimen.lengthCm <= max)
+    assert.equal(Math.round(specimen.lengthCm * 10) / 10, specimen.lengthCm)
+    assert.equal(catchFish(caught, fish.id), null)
+    const kept = resolveCatch(caught, 'keep')
+    const restored = restoreFishery(JSON.parse(JSON.stringify(kept)))
+    assert.deepEqual(restored.tank[0], specimen)
+    assert.equal(restored.pending, null)
+    save = apply(restored, { type: 'sellFromTank', token: specimen.token })
+  }
+  assert.equal(random.mock.callCount(), FISH.length)
+})
+
+test('旧存档按鱼种和稳定编号补全尺寸，补全前后的交易仍使用同一编号', t => {
+  const random = t.mock.method(Math, 'random', () => .5)
+  const legacy = {
+    ...newFishery(),
+    revision: 36,
+    tank: [{ id: 'koi', token: 11 }, { id: 'koi', token: 18 }],
+    pending: { id: 'minnow', token: 36 },
+  }
+  const restored = restoreFishery(legacy)
+  assert.deepEqual(restoreFishery(legacy), restored)
+  assert.deepEqual(restoreFishery(restored), restored)
+  assert.equal(restored.revision, legacy.revision)
+  assert.equal(random.mock.callCount(), 0)
+  assert.deepEqual(restored.tank.map(fish => fish.token), [11, 18])
+  assert.notEqual(restored.tank[0].lengthCm, restored.tank[1].lengthCm)
+  const firstSale = apply(restored, { type: 'sellFromTank', token: legacy.tank[0].token })
+  assert.equal(apply(firstSale, { type: 'sellFromTank', token: legacy.tank[0].token }), null)
+  assert.deepEqual(firstSale.tank, [restored.tank[1]])
+  const kept = resolveCatch(firstSale, 'keep')
+  assert.deepEqual(kept.tank.at(-1), restored.pending)
 })
