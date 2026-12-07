@@ -3,45 +3,237 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border: 1px solid #566c5c;
+  border: 1px solid #4a6458;
   border-radius: 14px;
-  background-color: #c8d2ae;
-  background-size: cover;
-  background-position: center 56%;
-  box-shadow: inset 0 0 40px #2a35281f;
+  background-color: #273e38;
+  background-size: 100% 100%, cover;
+  background-position: center;
+  box-shadow: inset 0 0 26px #162b25b0;
 }
+
 .sect-map::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, #e1dac055, #f6ead265 70%, #ebe4b51a);
+  background: radial-gradient(ellipse at 50% 56%, #11272408 30%, #142d2778 100%), linear-gradient(0deg, #1c392835, #132f2555);
   pointer-events: none;
 }
-.sect-map svg { display: block; width: 100%; height: auto; position: relative; }
-.sect-map svg text { user-select: none; pointer-events: none; }
-.sect-map .sect-map-control { cursor: pointer; outline: none; }
-.sect-map .sect-map-control:focus-visible .focus-ring,
-.sect-map .sect-map-control:hover .focus-ring { stroke: #fffbdd; opacity: 1; }
-.sect-map .focus-ring { fill: none; stroke: transparent; stroke-width: 3; }
-.sect-map .sect-map-seal {
-  font-family: "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+
+.sect-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  position: relative;
+}
+
+.sect-map svg text {
+  user-select: none;
+  pointer-events: none;
+}
+
+.sect-map .sect-map-control {
+  cursor: pointer;
+  outline: none;
+}
+
+.sect-map-control:focus-visible .focus-ring,
+.sect-map-control:hover .focus-ring {
+  stroke: #fffbdd;
+}
+
+.sect-map .focus-ring {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 3;
+}
+
+.sect-map-seal, .sect-map-label {
+  font-family: "Songti SC", "Noto Serif CJK SC", STSong, serif;
   font-weight: 800;
   text-anchor: middle;
 }
-.sect-map .sect-map-label {
-  fill: #253931; stroke: #fcf0cc; stroke-width: 4; paint-order: stroke;
-  font: 700 13px "PingFang SC", sans-serif; text-anchor: middle;
+
+.sect-map-label {
+  fill: #fff2c9;
+  stroke: #1c3831;
+  stroke-width: 4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 15px;
 }
-.sect-map .sect-map-enemy { transition: transform 100ms linear; pointer-events: none; }
-.sect-map .sect-map-veil { pointer-events: none; }
-.sect-map .sect-map-cast { stroke-width:3; stroke:#faf6bd; paint-order:stroke; }
-@media (prefers-reduced-motion: reduce) {
-  .sect-map .sect-map-enemy { transition: none; }
+
+.sect-stone-roads {
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
+
+.sect-road-edge { fill: #69745e; stroke: #4b654c; stroke-width: 4; opacity: .71; }
+.sect-road-texture { fill: url(#sect-stone-texture); opacity: .68; }
+.sect-road-breaks { fill: url(#sect-stone-breaks); opacity: .5; }
+
+.sect-gate-threshold { fill: #a38d5b40; stroke: #d3b379; stroke-width: 1.4; opacity: .86; }
+.sect-map-entry path { fill: #253e37; stroke: #c9b986; stroke-width: 1.3; }
+.sect-map-entry text { fill: #fff1cb; font-size: 14px; }
+.sect-pad-number { fill: #f0e8c2; stroke: #2c4237; stroke-width: 2; paint-order: stroke; font-size: 13px; }
+.sect-cell-idle { fill: #a3a88a; stroke: #475b45; stroke-width: 1; opacity: .74; }
+.sect-cell-target { fill: #f5ebbd; stroke: #856a49; stroke-width: 2; }
+.sect-cell-covered { fill: #ffe596; stroke: #825d2e; stroke-width: 2; }
+.sect-cell-selected { fill: #fff2a1; stroke: #c46c35; stroke-width: 3; }
+
+.sect-actor, .sect-disciple-position { pointer-events: none; }
+.sect-disciple-position { transition: transform 240ms ease-out; }
+.sect-map-enemy { transition: transform 100ms linear; }
+.sect-health { fill: #23372e; stroke: #ddedc044; stroke-width: .6; }
+.sect-health-fill { fill: #b5ed84; stroke: none; }
+.sect-health-enemy { fill: #352627; stroke: #ffc39c55; }
+.sect-health-enemy .sect-health-fill { fill: #ffa276; }
+.sect-health-barrier { fill: none; stroke: #87edff; stroke-width: 1.7; }
+.sect-actor-seal { fill: #253d37; stroke: var(--sect-actor-color); stroke-width: 1.3; }
+.sect-actor-mark { fill: var(--sect-actor-color); font-size: 11px; }
+
+.sect-disciple-art, .sect-enemy-art {
+  filter: drop-shadow(0 2px 2px #101e19c7);
+  transition: transform 120ms ease-out, filter 120ms ease-out;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.sect-actor[data-casting="true"][data-role] .sect-disciple-art {
+  filter: drop-shadow(0 2px 2px #101e19) drop-shadow(0 0 5px var(--sect-actor-color));
+}
+
+.sect-actor[data-casting="true"][data-role="sword"] .sect-disciple-art { transform: translate(5px, -4px) rotate(-9deg); }
+.sect-actor[data-casting="true"][data-role="mage"] .sect-disciple-art { transform: translateY(-7px) scale(1.05); }
+.sect-actor[data-casting="true"][data-role="body"] .sect-disciple-art { transform: translateY(1px) scale(1.1, .94); }
+.sect-actor[data-casting="true"][data-role="array"] .sect-disciple-art { transform: translateY(-5px) rotate(4deg); }
+.sect-actor[data-casting="true"][data-role="talisman"] .sect-disciple-art { transform: translate(-3px, -4px) rotate(-5deg); }
+.sect-actor[data-casting="true"][data-role="alchemist"] .sect-disciple-art { transform: translateY(-4px) scale(.97, 1.05); }
+.sect-map-enemy[data-casting="true"] .sect-enemy-art { filter: drop-shadow(0 0 6px #ff986b); transform: scale(1.06); }
+.sect-map .sect-actor[data-hit="true"] image { filter: brightness(1.55) drop-shadow(0 0 3px #ffac7b); }
+.sect-map .sect-map-enemy[data-hit="true"] image { transform: translateX(-2px) rotate(-4deg); }
+
+.sect-guard-aura, .sect-legacy-aura, .sect-enemy-controlled, .sect-enemy-cast-ring, .sect-enemy-shield {
+  fill: #7ddcf220;
+  stroke: #a0edfa;
+  stroke-width: 2;
+}
+
+.sect-legacy-aura { fill: #fff4ae24; stroke: #fff4ae; stroke-dasharray: 5 3; }
+.sect-enemy-shield { fill: none; stroke-width: 3; }
+.sect-enemy-controlled { stroke-dasharray: 4 2; }
+.sect-enemy-cast-ring { fill: #c553343f; stroke: #ffa176; stroke-dasharray: 5 3; animation: sect-cast-ring 550ms ease-in-out infinite alternate; }
+.sect-enemy-alarm path { fill: #ffd594; stroke: #803c2a; stroke-width: 1.5; }
+.sect-enemy-alarm text { fill: #672c24; font-size: 15px; }
+
+.sect-fx {
+  animation: sect-fx-fade 620ms ease-out both;
+}
+
+.sect-fx[data-kind="sword"], .sect-fx[data-kind="guard"], .sect-fx[data-kind="legacy"], .sect-fx[data-kind="mountain"] {
+  animation-duration: 700ms;
+}
+
+.sect-fx-halo, .sect-fx-stroke, .sect-fx-trail {
+  fill: none;
+  stroke: var(--sect-fx-color);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.3;
+  filter: drop-shadow(0 0 3px var(--sect-fx-color));
+}
+
+.sect-fx-trail, .sect-fx-trail-glow {
+  stroke-dasharray: 1;
+  animation: sect-fx-travel 220ms ease-out both;
+}
+
+.sect-fx-trail-glow {
+  fill: none;
+  stroke: #fff2f5;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  opacity: .9;
+}
+
+.sect-fx-sparks {
+  fill: var(--sect-fx-color);
+  filter: drop-shadow(0 0 3px var(--sect-fx-color));
+}
+
+.sect-fx-tonic, .sect-fx-paper, .sect-fx-flame {
+  fill: color-mix(in srgb, var(--sect-fx-color) 38%, transparent);
+  stroke: var(--sect-fx-color);
+  stroke-width: 2;
+}
+
+.sect-fx-paper { fill: #ffd491; }
+.sect-fx-ink { stroke: #ab5430; stroke-width: 1.1; }
+.sect-fx-slash, .sect-fx-defeat {
+  fill: var(--sect-fx-color);
+  filter: drop-shadow(0 0 5px var(--sect-fx-color));
+}
+
+.sect-fx-damage {
+  fill: #fff1d0;
+  stroke: #422a20;
+  stroke-width: 3.2;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  font: 800 15px system-ui, sans-serif;
+  animation: sect-fx-rise 620ms ease-out both;
+}
+
+.sect-fx-damage[data-defeated="true"] { fill: #ffde94; }
+
+
+@keyframes sect-fx-fade {
+  0% { opacity: .45; }
+  18%, 44% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes sect-fx-rise { to { transform: translateY(-23px); } }
+@keyframes sect-fx-travel { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes sect-cast-ring { to { opacity: .4; } }
+
 @media (max-width: 600px) {
-  .sect-map .sect-map-control text { font-size: 22px; }
-  .sect-map .sect-map-entry rect { x: -25px; width: 50px; height: 26px; }
-  .sect-map .sect-map-entry text, .sect-map .sect-map-gate text { font-size: 21px; }
-  .sect-map .sect-pad-hit { x: -34px; y: -32px; width: 68px; height: 64px; }
-  .sect-map .sect-cell-hit { r: 38px; }
+  .sect-map-entry text, .sect-map-label { font-size: 17px; }
+  .sect-pad-number { font-size: 19px; }
+  .sect-actor-mark { font-size: 15px; }
+  .sect-pad-hit { rx: 33px; ry: 29px; }
+  .sect-cell-hit { r: 35px; }
+  .sect-fx-damage { font-size: 18px; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .sect-map-enemy, .sect-disciple-position, .sect-disciple-art, .sect-enemy-art { transition: none; }
+  .sect-map .sect-actor[data-casting] image, .sect-map .sect-actor[data-hit] image { transform: none; }
+  .sect-fx-trail, .sect-fx-trail-glow, .sect-fx-damage, .sect-enemy-cast-ring { animation: none; }
+  .sect-fx { animation-timing-function: step-end; }
+}
+
+.sect-spell-impact { transform-box: fill-box; transform-origin: center bottom; }
+@media (prefers-reduced-motion: no-preference) {
+  .sect-spell-impact { animation: sect-manifest 620ms ease-out both; }
+  .sect-fx[data-kind="sword"] .sect-spell-impact { animation-name: sect-descend; }
+}
+@keyframes sect-manifest {
+  from { transform: scale(.62); opacity: .35; }
+  26% { transform: scale(1.04); opacity: 1; }
+  to { transform: scale(1); }
+}
+@keyframes sect-descend {
+  from { transform: translate(-11px, -21px); opacity: .1; }
+  30% { transform: translate(0, 0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sect-enemy-pose[data-moving="true"] { animation: sect-stride 540ms ease-in-out infinite alternate; }
+}
+@keyframes sect-stride {
+  from { transform: translateY(-1.4px); }
+  to { transform: translateY(.6px); }
+}
+
+.sect-map[data-paused="true"] *, .sect-map[data-paused="true"] *::before { animation-play-state: paused; }

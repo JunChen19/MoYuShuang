@@ -1,5 +1,5 @@
-import { ArrowRight, Crosshair, Flame, Mountain, Pause, Play, ScrollText, Shield, Swords, X } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowRight, Coins, Crosshair, Flame, Maximize, Minimize, Pause, Play, ScrollText, Shield, X } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
   applyFormation, castLegacy, castSpell, configureUnit, getFormationCost, getPreview,
   getSpellTargets, setPaused, SPELL_COST, startWave, WAVE_COUNT, type BattleState, type Spell,
@@ -7,7 +7,7 @@ import {
 import { CELLS, ENEMY_NAMES, LANE_NAMES, PADS, type WavePreview } from './combat-data'
 import { REALM_NAMES, ROLE_INFO } from './model'
 import { Battlefield } from './Battlefield'
-import { RoleMark, VARIANT_EFFECTS } from './SectHall'
+import { DisciplePortrait, VARIANT_EFFECTS } from './SectHall'
 
 const legacyEffects = {
   sword: '破除一敌护盾并造成 150 点伤害',
@@ -19,10 +19,10 @@ const legacyEffects = {
 } satisfies Record<Unit['disciple']['role'], string>
 
 const spells = {
-  sword: { name: '御剑', icon: Swords, detail: '指定一格，每敌 120 伤害' },
-  mountain: { name: '镇山', icon: Mountain, detail: '相邻两格停 3 秒，首领停 1 秒' },
-  guard: { name: '护法', icon: Shield, detail: '一名弟子 6 秒内吸收 80 伤害' },
-} satisfies Record<Spell, { name: string; icon: typeof Swords; detail: string }>
+  sword: { name: '御剑', detail: '指定一格，每敌 120 伤害' },
+  mountain: { name: '镇山', detail: '相邻两格停 3 秒，首领停 1 秒' },
+  guard: { name: '护法', detail: '一名弟子 6 秒内吸收 80 伤害' },
+} satisfies Record<Spell, { name: string; detail: string }>
 
 type BattleChange = (change: (state: BattleState) => BattleState) => void
 type Unit = BattleState['units'][number]
@@ -39,10 +39,47 @@ function unitLocation(unit: Unit) {
 }
 
 export function BattleHall({ battle, onChange }: { battle: BattleState; onChange: BattleChange }) {
-  return <BattleWave key={battle.wave + '-' + battle.phase} battle={battle} onChange={onChange} />
+  const [expanded, setExpanded] = useState(false)
+  const stageRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const stage = stageRef.current
+    if (expanded && stage && !stage.contains(document.activeElement)) {
+      stage.querySelector<HTMLButtonElement>('.sect-zoom-button')?.focus()
+    }
+  }, [expanded, battle.wave, battle.phase])
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!expanded) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.currentTarget.querySelector<HTMLButtonElement>('.sect-zoom-button')?.focus()
+      setExpanded(false)
+    }
+    if (event.key !== 'Tab') return
+    const controls = event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex="0"]')
+    const first = controls[0]
+    const last = controls[controls.length - 1]
+    const edge = event.shiftKey ? first : last
+    if (document.activeElement !== edge) return
+    event.preventDefault()
+    const destination = event.shiftKey ? last : first
+    destination?.focus()
+  }
+
+  return <div ref={stageRef} className="sect-battle-stage" data-expanded={expanded} role={expanded ? 'dialog' : undefined}
+    aria-label={expanded ? '放大的归山道战场' : undefined} aria-modal={expanded || undefined} onKeyDown={handleKeyDown}>
+    <BattleWave key={battle.wave + '-' + battle.phase} battle={battle} onChange={onChange}
+      expanded={expanded} onZoom={() => setExpanded(value => !value)} />
+  </div>
 }
 
-function BattleWave({ battle, onChange }: { battle: BattleState; onChange: BattleChange }) {
+function BattleWave({ battle, onChange, expanded, onZoom }: {
+  battle: BattleState
+  onChange: BattleChange
+  expanded: boolean
+  onZoom: () => void
+}) {
   const [unitId, setUnitId] = useState<string | null>(null)
   const [pad, setPad] = useState<number | null>(null)
   const [skill, setSkill] = useState<Skill | null>(null)
@@ -88,37 +125,51 @@ function BattleWave({ battle, onChange }: { battle: BattleState; onChange: Battl
     (candidate, index) => ({ discipleId: candidate.disciple.id, padId: preview.hintPads[index] }),
   ) : []
   const suggestedCost = getFormationCost(battle, suggested)
-  const lastLog = battle.logs.at(-1)
+  const recentLogs = battle.logs.slice(-3).reverse()
 
   return <div className="sect-battle">
-    <section className="sect-wave-strip" aria-label="守山进度">
-      <div><strong>第 {battle.wave} / {WAVE_COUNT} 波</strong><span>{preparing ? '备战中' : battle.paused ? '已暂停' : '交战中'}</span></div>
+    <header className="sect-wave-strip" aria-label="守山进度">
+      <div className="sect-wave-title">
+        <h1>归山道</h1>
+        <span>第 {battle.wave}/{WAVE_COUNT} 波 · {preparing ? '备战中' : battle.paused ? '已暂停' : '交战中'}</span>
+      </div>
       <div className="sect-wave-pips" aria-hidden="true">
         {Array.from({ length: WAVE_COUNT }, (_, index) => <i className={index < battle.completedWaves ? 'is-complete' : index + 1 === battle.wave ? 'is-current' : ''} key={index} />)}
       </div>
+      <div className="sect-meters sect-battle-meters" role="group" aria-label="山门资源">
+        <span><Shield size={15} aria-hidden="true" /> 耐久 <b>{battle.gate}/8</b></span>
+        <span><Coins size={15} aria-hidden="true" /> 灵石 <b>{battle.stones}</b></span>
+        <span><Flame size={15} aria-hidden="true" /> 真元 <b>{battle.qi}/4</b></span>
+      </div>
       {preparing
-        ? <button type="button" className="sect-button sect-button-main" onClick={() => onChange(startWave)} disabled={opening || (changes.length > 0 && cost !== null)}>
+        ? <button type="button" className="sect-button sect-button-main sect-wave-control" onClick={() => onChange(startWave)} disabled={opening || (changes.length > 0 && cost !== null)}>
             <Play size={16} aria-hidden="true" /> 开始第 {battle.wave} 波
           </button>
-        : <button type="button" className="sect-button" onClick={() => onChange(state => setPaused(state, !state.paused))}>
+        : <button type="button" className="sect-button sect-wave-control" onClick={() => onChange(state => setPaused(state, !state.paused))}>
             {battle.paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
             {battle.paused ? '继续战斗' : '暂停'}
           </button>}
-    </section>
+      <button type="button" className="sect-button sect-zoom-button" onClick={onZoom} aria-pressed={expanded}>
+        {expanded ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
+        {expanded ? '退出放大' : '放大战场'}
+      </button>
+    </header>
     <div className="sect-battle-grid">
-      <section className="sect-panel sect-battlefield">
-        <div className="sect-section-title"><div><h2>归山道</h2><p>{preparing ? '点石台预览射界，选弟子可排阵。' : '敌人沿山道行进，首领与精英漏门扣两点耐久。'}</p></div></div>
+      <section className="sect-panel sect-battlefield" aria-label="山门战场">
         {preparing && preview && <p className="sect-intel-mobile">
           <b>本波</b> {preview.groups.map(group => LANE_NAMES[group.lane] + ' ' + ENEMY_NAMES[group.kind] + '×' + group.count).join('、')}
           {next && <> · <b>下波</b> {next.title}（{[...new Set(next.groups.map(group => LANE_NAMES[group.lane]))].join('、')}）</>}
         </p>}
-        <Battlefield state={battle} selectedPad={preparing ? pad : targetUnit?.padId} selectedUnit={unitId}
-          selectedCell={typeof target === 'number' ? target : null} highlightedCells={highlightedCells}
-          targetMode={isCellSkill ? 'cell' : skill ? 'unit' : null} onPad={choosePad}
-          onCell={id => { if (isCellSkill) setTarget(id) }} />
+        {expanded && <p className="sect-map-pan-hint">横向滑动查看整张战场</p>}
+        <div className="sect-map-viewport" tabIndex={expanded ? 0 : undefined} aria-label={expanded ? '可横向滚动的战场' : undefined}>
+          <Battlefield state={battle} selectedPad={preparing ? pad : targetUnit?.padId} selectedUnit={unitId}
+            selectedCell={typeof target === 'number' ? target : null} highlightedCells={highlightedCells}
+            targetMode={isCellSkill ? 'cell' : skill ? 'unit' : null} onPad={choosePad}
+            onCell={id => { if (isCellSkill) setTarget(id) }} />
+        </div>
         {preparing ? <div className="sect-map-action">
           <div>
-            <strong>{pad === null ? '布阵预览' : '第 ' + (pad + 1) + ' 台'}</strong>
+            <strong>{pad === null ? unit ? '为' + unit.disciple.name + '选择石台' : '布阵' : '第 ' + (pad + 1) + ' 台'}</strong>
             {pad !== null && <p>{'射界 ' + (PADS.find(item => item.id === pad)?.cells.map(cellName).join('、') ?? '')}</p>}
             {unit?.disciple.role === 'body' && pad !== null && <p>阻挡格 {PADS.find(item => item.id === pad)?.blockCells.map(cellName).join('、')}</p>}
             <p>{changes.length > 0
@@ -127,7 +178,7 @@ function BattleWave({ battle, onChange }: { battle: BattleState; onChange: Battl
                 : '灵石不足，或已达本波转台上限。'
               : padUnit && unit && unit.padId === null ? '这座石台已有人，请选空台。'
                 : padUnit ? padUnit.disciple.name + ' 驻守'
-                  : unit?.padId !== null && unit?.padId === pad ? '弟子已驻守此台。' : opening ? '上阵至少一名弟子后可以开战。' : '选定弟子和台位后确认。'}</p>
+                  : unit?.padId !== null && unit?.padId === pad ? '弟子已驻守此台。' : '选弟子和石台，确认后即可开战。'}</p>
           </div>
           {suggestedCost !== null && pad === null && unitId === null && <button className="sect-button" type="button" onClick={() => {
             onChange(state => applyFormation(state, suggested))
@@ -144,23 +195,25 @@ function BattleWave({ battle, onChange }: { battle: BattleState; onChange: Battl
           <h3><Flame size={17} aria-hidden="true" /> 宗主术</h3>
           <div className="sect-spells">
             {(Object.keys(spells) as Spell[]).map(id => {
-              const { name, icon: Icon, detail } = spells[id]
+              const { name, detail } = spells[id]
               const used = battle.usedSpells.includes(id)
-              return <button className="sect-spell" key={id} type="button" aria-pressed={skill === id}
-                onClick={() => { setSkill(id); setTarget(null) }} disabled={battle.paused || used || battle.qi < SPELL_COST[id]}>
-                <span><Icon size={17} aria-hidden="true" /> <b>{name}</b> <em>{used ? '本波已用' : SPELL_COST[id] + ' 真元'}</em></span>
+              return <button className="sect-spell" data-skill={id} key={id} type="button" aria-pressed={skill === id}
+                onClick={() => { setSkill(skill === id ? null : id); setTarget(null) }} disabled={battle.paused || used || battle.qi < SPELL_COST[id]}>
+                <span className="sect-spell-icon"><img alt="" src={import.meta.env.BASE_URL + 'sect/art/fx-' + id + '.webp'} /></span>
+                <span className="sect-spell-name"><b>{name}</b><em>{used ? '本波已用' : SPELL_COST[id] + ' 真元'}</em></span>
                 <small>{detail}</small>
               </button>
             })}
-            {battle.units.some(candidate => candidate.disciple.realm >= 4) && <button className="sect-spell" type="button"
+            {battle.units.some(candidate => candidate.disciple.realm >= 4) && <button className="sect-spell" data-skill="legacy" type="button"
               aria-pressed={skill === 'legacy'} disabled={battle.paused || battle.legacyUsed}
-              onClick={() => { setSkill('legacy'); setTarget(null) }}>
-              <span><ScrollText size={17} aria-hidden="true" /> <b>传承术</b> <em>{battle.legacyUsed ? '已用' : '每局一次'}</em></span>
+              onClick={() => { setSkill(skill === 'legacy' ? null : 'legacy'); setTarget(null) }}>
+              <span className="sect-spell-icon"><img alt="" src={import.meta.env.BASE_URL + 'sect/art/fx-legacy.webp'} /></span>
+              <span className="sect-spell-name"><b>传承术</b><em>{battle.legacyUsed ? '已用' : '每局一次'}</em></span>
               <small>选择一名上阵的化神弟子</small>
             </button>}
           </div>
-          {skill && <div className="sect-map-action">
-            <p><Crosshair size={16} aria-hidden="true" /> {typeof target === 'number'
+          {skill && <div className="sect-map-action sect-skill-target">
+            <p><Crosshair size={16} aria-hidden="true" /> <strong>{skill === 'legacy' ? '传承术' : spells[skill].name}</strong> {typeof target === 'number'
               ? (highlightedCells ?? [target]).map(cellName).join('、') + ' · 当前 ' +
                 battle.enemies.filter(enemy => highlightedCells?.includes(enemy.cell)).length + ' 敌'
               : targetUnit ? targetUnit.disciple.name + (skill === 'legacy'
@@ -174,21 +227,20 @@ function BattleWave({ battle, onChange }: { battle: BattleState; onChange: Battl
             </div>
           </div>}
         </div>}
-        {!preparing && lastLog && <p className="sect-battle-log">{lastLog.text}</p>}
+        {!preparing && recentLogs.length > 0 && <div className="sect-battle-log">
+          <h3><ScrollText size={15} aria-hidden="true" /> 战况</h3>
+          <ul>{recentLogs.map((log, index) => <li key={index}>{log.text}</li>)}</ul>
+        </div>}
       </section>
       <aside className="sect-battle-side">
-        <section className="sect-panel sect-intel">
-          {preview && <WaveIntel title="本波敌情" preview={preview} />}
-          {next && <WaveIntel title="下一波预警" preview={next} quiet />}
-        </section>
         <section className="sect-panel sect-deploy">
-          <div className="sect-section-title"><div><h2>随宗弟子</h2><p>{preparing ? '选弟子排阵或调整术法。' : '驻守弟子的实时状态。'}</p></div></div>
+          <div className="sect-section-title"><h2>守阵弟子</h2></div>
           <div className="sect-units">
-            {battle.units.map(candidate => <button key={candidate.disciple.id} className="sect-unit" type="button"
+            {battle.units.map(candidate => <button key={candidate.disciple.id} className="sect-unit" data-fallen={candidate.hp <= 0} type="button"
               aria-pressed={unitId === candidate.disciple.id || targetUnit?.disciple.id === candidate.disciple.id}
               disabled={candidate.hp <= 0 || (!preparing && (candidate.padId === null || (skill !== 'guard' && skill !== 'legacy')))}
               onClick={() => preparing ? setUnitId(candidate.disciple.id === unitId ? null : candidate.disciple.id) : setTarget(candidate.disciple.id)}>
-              <RoleMark role={candidate.disciple.role} />
+              <DisciplePortrait role={candidate.disciple.role} />
               <span><strong>{candidate.disciple.name}</strong><small>{ROLE_INFO[candidate.disciple.role].name} · {REALM_NAMES[candidate.disciple.realm]}</small></span>
               <span className="sect-unit-location">{unitLocation(candidate)}
                 {candidate.padId !== null && <progress aria-label={candidate.disciple.name + ' 气血'} max={candidate.maxHp} value={Math.max(0, candidate.hp)} />}
@@ -196,6 +248,10 @@ function BattleWave({ battle, onChange }: { battle: BattleState; onChange: Battl
             </button>)}
           </div>
           {preparing && unit && <UnitSettings unit={unit} wave={battle.wave} onChange={onChange} />}
+        </section>
+        <section className="sect-panel sect-intel">
+          {preview && <WaveIntel title="本波敌情" preview={preview} />}
+          {next && <WaveIntel title="下一波预警" preview={next} quiet />}
         </section>
       </aside>
     </div>
@@ -208,6 +264,7 @@ function WaveIntel({ title, preview, quiet }: { title: string; preview: WavePrev
     <h3>{preview.title}</h3>
     <p>{preview.description}</p>
     <ul>{preview.groups.map((group, index) => <li key={index}>
+      <img src={import.meta.env.BASE_URL + 'sect/art/' + group.kind + '.webp'} alt="" />
       <strong>{LANE_NAMES[group.lane]}</strong><span>{ENEMY_NAMES[group.kind]} × {group.count}
         {!quiet && group.castCell !== null && <> · {cellName(group.castCell)}读条</>}</span>
     </li>)}</ul>

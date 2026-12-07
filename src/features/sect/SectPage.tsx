@@ -1,4 +1,4 @@
-import { Coins, Flame, Mountain, ScrollText, Shield, Swords } from 'lucide-react'
+import { Swords } from 'lucide-react'
 import { useViewer } from '../../app/viewer'
 import { createBattle, type BattleState } from './combat'
 import { BattleHall } from './BattleHall'
@@ -17,7 +17,6 @@ function SectSession({ accountId }: { accountId: string | null }) {
   const { save, battle, error, busy, perform, changeBattle } = useSectSession(accountId)
   if (!save) return <p className="route-loading" role={error ? 'alert' : 'status'}>{error || '正在翻阅宗门名册…'}</p>
   const result = save.lastResult
-  const founding = save.seats.slice(0, 3).some(seat => !seat.disciple)
   function begin() {
     if (!save) return
     const seed = save.settledBattleIds.length ? crypto.getRandomValues(new Uint32Array(1))[0] : OPENING_SEED
@@ -30,25 +29,6 @@ function SectSession({ accountId }: { accountId: string | null }) {
   }
 
   return <div className="sect">
-    <header className={'sect-banner' + (battle ? ' sect-banner-compact' : '')}>
-      <div className="sect-banner-main">
-        <div className="sect-seal" aria-hidden="true"><Mountain size={24} strokeWidth={1.65} /></div>
-        <div>
-          <h1>山门守阵</h1>
-          <p>{battle ? '坐镇归山道，守住八波来敌。' : founding ? '开山收徒，亲守山门。' : '收徒问道，布阵守山。'}</p>
-        </div>
-      </div>
-      <div className="sect-banner-stats">
-        {battle ? <>
-          <span><Shield size={16} aria-hidden="true" /> 耐久 <b>{battle.gate}/8</b></span>
-          <span><Coins size={16} aria-hidden="true" /> 灵石 <b>{battle.stones}</b></span>
-          <span><Flame size={16} aria-hidden="true" /> 真元 <b>{battle.qi}/4</b></span>
-        </> : <>
-          <span><ScrollText size={16} aria-hidden="true" /> 名册 <b>{save.seats.filter(seat => seat.disciple).length}/{save.seats.length}</b></span>
-          <span><Coins size={16} aria-hidden="true" /> 历练材料 <b>{save.materials}</b></span>
-        </>}
-      </div>
-    </header>
     {error && <p className="sect-warning" role="alert">{error}</p>}
     {battle && (battle.phase === 'won' || battle.phase === 'lost')
       ? <SectResult report={battle} materials={battle.phase === 'won' ? 6 : Math.min(3, Math.floor(battle.completedWaves / 2))}

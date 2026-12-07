@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  CELLS, PADS, applyFormation, castLegacy, castSpell, configureUnit, createBattle, getFormationCost,
+  BATTLE_EFFECT_TICKS, MAX_BATTLE_EFFECTS, CELLS, PADS, applyFormation, castLegacy, castSpell, configureUnit, createBattle, getFormationCost,
   getPreview, getSpellTargets, setPaused, startWave, stepBattle,
 } from '../src/features/sect/combat.ts';
 
@@ -226,4 +226,77 @@ test('首局三剑炼气可守完八波', () => {
   while (state.phase === 'prepare') state = playWave(state);
   assert.equal(state.phase, 'won');
   assert.equal(state.completedWaves, 8);
+});
+
+test('最后一击记录实际命中位置，敌人移除后仍可显示，到下一波清空', () => {
+  const enemy = spawn('mob', 1, { hp: 15, progress: 0.46, controlTicks: 4 });
+  const start = scenario(['sword'], [1], [enemy]);
+  const after = stepBattle(start);
+  assert.equal(after.phase, 'prepare');
+  assert.deepEqual(after.enemies, []);
+  assert.deepEqual(after.effects, [{
+    id: '1:1:0', tick: 1, kind: 'attack', role: 'sword',
+    from: { type: 'pad', padId: 1 },
+    to: { type: 'enemy', id: 1, cell: 1, progress: 0.46, lane: 'north' },
+    damage: 15, defeated: true,
+  }]);
+  assert.deepEqual(start.effects, []);
+  assert.deepEqual(startWave(after).effects, []);
+});
+
+test('法修覆盖实际范围，阵修记录推阵起落位置，符和丹记录各自目标', () => {
+  const mob = spawn('mob', 1, { progress: 0.25, controlTicks: 4 });
+  const mage = stepBattle(scenario(['mage'], [0], [mob, spawn('mob', 2, { cell: 2 })]));
+  assert.deepEqual(mage.effects.map(({ to }) => to.id), [2, 1]);
+  const array = stepBattle(scenario(['array'], [1], [mob]));
+  const move = array.effects.find(({ kind }) => kind === 'array');
+  assert.deepEqual(move.displacedFrom, { type: 'enemy', id: 1, cell: 1, progress: 0.25, lane: 'north' });
+  assert.equal(move.to.cell, 2);
+  assert.equal(move.to.progress, 0);
+  assert.deepEqual(move.from, { type: 'pad', padId: 1 });
+
+  const talisman = stepBattle(scenario(['talisman'], [1], [mob]));
+  assert.equal(talisman.effects.find(({ kind }) => kind === 'talisman').to.id, 1);
+  const rescue = scenario(['alchemist', 'body'], [0, 1], [mob]);
+  rescue.units[1].hp = 1;
+  const tonic = stepBattle(rescue).effects.find(({ kind }) => kind === 'tonic');
+  assert.deepEqual(tonic.from, { type: 'pad', padId: 0 });
+  assert.deepEqual(tonic.to, { type: 'pad', padId: 1 });
+});
+
+test('宗主指令记录受击者与空格，化神传承从施法弟子出发', () => {
+  const enemy = spawn('boss', 1, { hp: 180, cell: 2, progress: 0.28 });
+  const battle = scenario(['mage'], [1], [enemy], 4);
+  const mountain = castSpell(battle, 'mountain', 2);
+  assert.deepEqual(mountain.effects.map(({ to }) => to), [
+    { type: 'enemy', id: 1, cell: 2, progress: 0.28, lane: 'north' },
+    { type: 'cell', cell: 3 },
+  ]);
+  assert.deepEqual(mountain.effects[0].from, { type: 'gate' });
+  const guard = castSpell(mountain, 'guard', '0');
+  assert.deepEqual(guard.effects.at(-1).to, { type: 'pad', padId: 1 });
+  assert.equal(new Set(guard.effects.map(({ id }) => id)).size, 3);
+  const sword = castSpell(battle, 'sword', 2);
+  assert.equal(sword.effects[0].damage, 120);
+  const legacy = castLegacy(sword, '0');
+  assert.equal(legacy.effects.at(-1).damage, 60);
+  assert.equal(legacy.effects.at(-1).defeated, true);
+  assert.deepEqual(legacy.effects.at(-1).from, { type: 'pad', padId: 1 });
+  assert.equal(legacy.effects.at(-1).role, 'mage');
+});
+
+test('旧存档可生成事件，暂停保持快照，固定步长清理过期事件并限制数量', () => {
+  const enemies = Array.from({ length: MAX_BATTLE_EFFECTS + 2 }, (_, index) => spawn('boss', index + 1, { cell: 2 }));
+  const { effects: ignored, ...oldSave } = scenario(['mage'], [1], enemies);
+  assert.deepEqual(ignored, []);
+  const after = stepBattle(oldSave);
+  assert.equal(after.effects.length, MAX_BATTLE_EFFECTS);
+  assert.equal(new Set(after.effects.map(({ id }) => id)).size, MAX_BATTLE_EFFECTS);
+  assert.equal(oldSave.effects, undefined);
+  const paused = setPaused(JSON.parse(JSON.stringify(after)), true);
+  assert.deepEqual(paused.effects, after.effects);
+  assert.equal(stepBattle(paused, BATTLE_EFFECT_TICKS), paused);
+  const playing = setPaused(paused, false);
+  assert.deepEqual(stepBattle(playing, BATTLE_EFFECT_TICKS - 1).effects, after.effects);
+  assert.deepEqual(stepBattle(playing, BATTLE_EFFECT_TICKS).effects, []);
 });

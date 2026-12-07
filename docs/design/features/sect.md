@@ -53,9 +53,20 @@
 
 射界和八波出兵表见 [combat-data.ts](../../../src/features/sect/combat-data.ts)。战斗按 100 毫秒步长进行。战况先处理出兵、状态和移动，再处理职业技能与攻防，最后结算进门、倒地和波尾。保存点恢复后等待宗主手动继续。[开发前独立评审](sect-review.md)
 
-战场水墨底图位于 [shanmen.webp](../../../public/sect/shanmen.webp)，用内置图像生成工具绘制后压缩。生成提示词如下。
+当前战场采用分层的 2.5D 画面。六职各有招募肖像和两张全身动作立绘，四类敌人各有行进与攻击立绘。招式沿真实起点和命中位置绘制，目标死亡后仍能显示当次命中的反馈。技能栏与场上御剑、镇山、护法、传承四种主特效共用图样。制作时参考了仙侠游戏实机画面的伤害反馈和人物展示方式。[《古剑奇谭三》官方商店页面](https://store.steampowered.com/app/994280/) · [《仙剑奇侠传七》官网](https://pal7.cubejoy.com/)
 
-> Wide landscape background for a Chinese cultivation tower defense. Hand-painted blue-green shan shui mineral pigments on warm silk, distant angular mountain spires, drifting mist, tiny vermilion-roofed mountain monastery gate near the far right edge, quiet open pale river valley in the central area for overlaying a tactical map. Elegant detailed pine trees at the edges. No text, no units, no UI, no grid. Landscape 3:2.
+山门场景、职业原画、敌人、路面及主特效均用内置 ImageGen 生成，再按轮廓和用途导出为 WebP。[游戏美术素材](../../../public/sect/art/)
+
+<details>
+<summary>原创美术生成提示词</summary>
+
+- **职业肖像**　undefined
+- **石路**　undefined
+- **宗主术**　undefined
+- **弟子出手**　Produce the SECOND ACTION FRAME of this exact six-character transparent game atlas. Retain their individual faces, gender, outfit, proportions, weapons, palette, camera, facing direction and the same 3 by 2 grid order and centered foot anchors. All six full-body miniatures are now visibly in their combat follow-through, attacking to the LEFT. Sword cultivator lunges down with his blade extended left; crimson mage sweeps her open hand and launches a small flame; muscular bronze monk throws a forceful punch forward; emerald geomancer raises and tilts her jade disc; black hat exorcist sweeps a fan of paper seals forward; lavender healer extends her jade medicine gourd. Every whole body and its weapon must fit inside its own cell with generous transparent margins on all sides. Isometric game sprite art, high fidelity. Transparent background, no environment, no text, no labels, no halos, no large disconnected VFX. The six frames must be separate. Landscape 3:2.
+- **敌人出手**　Make the ATTACK POSE sprite frame for each of these exact four enemy creatures, a 2 columns x 2 rows transparent full-body game atlas, unchanged identities equipment and style as the supplied original. Keep all facing to the RIGHT and feet centered inside respective equal quadrants. Top left masked saber bandit lunges and slices horizontally; top right shielded turtle brute braces and thrusts bronze shield forward; bottom left purple antlered shaman lifts the forked lantern staff up to cast a curse; bottom right giant crimson bull demon stoops, rears and slams both fists angrily. Fully visible individual creature with generous clear gutters. Same camera height and recognizable original realistic miniature proportions, vivid gold and ember highlights. True alpha, no scenery, no text, no captions, no floor, do not add extra creatures, no overlapping quadrants.
+
+</details>
 
 ## 首版验收记录
 

@@ -15,11 +15,16 @@ export const VARIANT_EFFECTS = {
   alchemist: '每枚战丹附加持续 5 秒的 25 点护盾，每波只能发两枚。',
 } satisfies Record<Disciple['role'], string>
 
-const hallArtwork = import.meta.env.BASE_URL + 'sect/shanmen.webp'
+const artRoot = import.meta.env.BASE_URL + 'sect/art/'
+const hallArtwork = artRoot + 'sect-gate.webp'
 
-export function RoleMark({ role }: { role: Disciple['role'] }) {
+function RoleMark({ role }: { role: Disciple['role'] }) {
   const Icon = roleIcons[role] ?? WandSparkles
   return <span className="sect-role-mark" data-role={role}><Icon size={21} strokeWidth={1.6} aria-hidden="true" /></span>
+}
+
+export function DisciplePortrait({ role }: { role: Disciple['role'] }) {
+  return <img className="sect-portrait" data-role={role} src={artRoot + role + '-portrait.webp'} alt="" />
 }
 
 type HallProps = {
@@ -38,27 +43,31 @@ export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
   const ready = save.seats.filter(seat => seat.disciple)
 
   return <div className="sect-hall">
-    <section className="sect-hall-cover" style={{ backgroundImage: 'linear-gradient(90deg, #142822ef, #1428229c 48%, #14282210), url("' + hallArtwork + '")' }}>
-      <div>
-        <Mountain size={26} aria-hidden="true" />
-        <h2>{firstSeat ? '今日开山' : '归山道·山门'}</h2>
+    <header className="sect-hall-cover" style={{ backgroundImage: 'url("' + hallArtwork + '")' }}>
+      <div className="sect-cover-content">
+        <p className="sect-cover-location"><Mountain size={17} aria-hidden="true" /> {firstSeat ? '开山收徒' : '归山道'}</p>
+        <h1>山门守阵</h1>
         <p>{firstSeat
-          ? '从来投的弟子中选出三人。每席都能重新抽签一次。'
-          : '守阵前可预览两波敌情，按来敌路线安排弟子。'}</p>
-        {firstSeat
+          ? '选三名弟子，守八波来敌。每席可重抽一次。'
+          : '可预览本波和下一波的敌情。'}</p>
+        {firstSeat && openingGroup
           ? <div className="sect-cover-preview">
               <span>首波敌情</span>
-              <strong>{openingGroup?.count} 名杂兵</strong>
-              <span>自{openingGroup && LANE_NAMES[openingGroup.lane]}来犯</span>
+              <strong>{openingGroup.count} 名{ENEMY_NAMES[openingGroup.kind]}</strong>
+              <span>自{LANE_NAMES[openingGroup.lane]}来犯</span>
             </div>
-          : <button type="button" className="sect-button sect-button-gold" onClick={onBegin} disabled={busy}><Swords size={17} aria-hidden="true" /> 前往备战 <ArrowRight size={16} aria-hidden="true" /></button>}
+          : !firstSeat && <button type="button" className="sect-button sect-button-gold" onClick={onBegin} disabled={busy}><Swords size={17} aria-hidden="true" /> 前往备战 <ArrowRight size={16} aria-hidden="true" /></button>}
       </div>
-    </section>
+      <div className="sect-meters" role="group" aria-label="宗门资源">
+        <span><ScrollText size={15} aria-hidden="true" /> 名册 <b>{ready.length}/{save.seats.length}</b></span>
+        <span><Coins size={15} aria-hidden="true" /> 历练材料 <b>{save.materials}</b></span>
+      </div>
+    </header>
 
     {firstSeat && <Recruitment key={firstSeat.id} seat={firstSeat} free balance={save.materials} busy={busy} onAction={onAction} />}
-    <section className="sect-panel sect-roster">
+    {(ready.length > 0 || !firstSeat) && <section className="sect-panel sect-roster">
       <div className="sect-section-title">
-        <div><h2>宗门名册</h2><p>{firstSeat ? '开宗三席，弟子同职也可入宗。' : '境界与功法按弟子独立培养。'}</p></div>
+        <h2>宗门名册</h2>
         {!firstSeat && <button className="sect-button" type="button" disabled={busy || save.seats.length === MAX_SEATS || save.materials < EXPANSION_COST}
           onClick={() => onAction({ type: 'expand' })}><Plus size={16} aria-hidden="true" /> {save.seats.length === MAX_SEATS ? '已达六席' : '扩一席 · ' + EXPANSION_COST + ' 材料'}</button>}
       </div>
@@ -71,8 +80,7 @@ export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
         {save.seats.filter(seat => !seat.disciple).map(seat => <button key={seat.id} type="button" className="sect-button" aria-pressed={seat.id === chosenSeatId}
           onClick={() => openSeat(seat.id === chosenSeatId ? null : seat.id)}><Plus size={16} aria-hidden="true" /> 第 {seat.id} 席 · {seat.id === chosenSeatId ? '收起候选' : '查看候选'}</button>)}
       </div>}
-      {firstSeat && ready.length === 0 && <p className="sect-note">第一名弟子入宗后将在这里登册。</p>}
-    </section>
+    </section>}
     {!firstSeat && openedSeat && <Recruitment key={openedSeat.id} seat={openedSeat} balance={save.materials} busy={busy} onAction={onAction} />}
   </div>
 }
@@ -88,16 +96,20 @@ function Recruitment({ seat, free = false, balance, busy, onAction }: {
     <div className="sect-section-title">
       <div><h2>第 {seat.id} 席 · 三选一</h2><p>{free ? '开宗免费收徒' : '确认入宗消耗 ' + RECRUIT_COST + ' 份材料'}</p></div>
       <button className="sect-button" type="button" disabled={busy || seat.refreshed} onClick={() => onAction({ type: 'refresh', seatId: seat.id })}>
-        <RefreshCw size={15} aria-hidden="true" /> {seat.refreshed ? '已重抽' : '重抽整批 · 免费'}
+        <RefreshCw size={15} aria-hidden="true" /> {seat.refreshed ? '已重抽' : '免费重抽'}
       </button>
     </div>
     <div className="sect-candidate-grid">
-      {seat.candidates.map(disciple => <article className="sect-candidate" key={disciple.id}>
-        <RoleMark role={disciple.role} />
-        <div className="sect-candidate-name"><h3>{disciple.name}</h3><span>{ROLE_INFO[disciple.role].name}</span></div>
-        <p>{ROLE_INFO[disciple.role].description}</p>
-        <button className="sect-button sect-button-main" type="button" disabled={busy || (!free && balance < RECRUIT_COST)}
-          aria-label={'收 ' + disciple.name + ' 入宗'} onClick={() => onAction({ type: 'recruit', seatId: seat.id, candidateId: disciple.id })}>收为弟子 <ArrowRight size={15} aria-hidden="true" /></button>
+      {seat.candidates.map(disciple => <article className="sect-candidate" data-role={disciple.role} key={disciple.id}>
+        <div className="sect-candidate-art" aria-hidden="true">
+          <DisciplePortrait role={disciple.role} />
+        </div>
+        <div className="sect-candidate-body">
+          <div className="sect-candidate-name"><RoleMark role={disciple.role} /><div><h3>{disciple.name}</h3><span>{ROLE_INFO[disciple.role].name}</span></div></div>
+          <p>{ROLE_INFO[disciple.role].description}</p>
+          <button className="sect-button sect-button-main" type="button" disabled={busy || (!free && balance < RECRUIT_COST)}
+            aria-label={'收 ' + disciple.name + ' 入宗'} onClick={() => onAction({ type: 'recruit', seatId: seat.id, candidateId: disciple.id })}>收为弟子 <ArrowRight size={15} aria-hidden="true" /></button>
+        </div>
       </article>)}
     </div>
   </section>
@@ -114,8 +126,8 @@ function DiscipleCard({ disciple, balance, busy, expanded, onToggle, onAction }:
   const realm = disciple.realm
   const cost = BREAKTHROUGH_COSTS[realm]
   const role = ROLE_INFO[disciple.role]
-  return <article className="sect-disciple">
-    <div className="sect-person"><RoleMark role={disciple.role} /><div><h3>{disciple.name}</h3><p>{role.name} · {REALM_NAMES[realm]}</p></div></div>
+  return <article className="sect-disciple" data-role={disciple.role}>
+    <div className="sect-person"><DisciplePortrait role={disciple.role} /><div><h3>{disciple.name}</h3><p>{role.name} · {REALM_NAMES[realm]}</p></div></div>
     {realm > 0 && disciple.branch != null && <p className="sect-note">{role.branches[disciple.branch]}</p>}
     {realm < 4 && <button className="sect-button" type="button" aria-expanded={expanded} onClick={onToggle} disabled={busy}>
       {expanded ? '收起突破' : '突破至' + REALM_NAMES[realm + 1] + ' · ' + cost + ' 材料'}
@@ -148,15 +160,15 @@ export function SectResult({ report, materials, balance, claimed, busy, onReturn
 }) {
   const won = report.phase === 'won'
   const nextBalance = balance + (claimed ? 0 : materials)
-  return <section className="sect-panel sect-result">
+  return <section className="sect-panel sect-result" data-outcome={won ? 'won' : 'lost'} style={{ backgroundImage: 'linear-gradient(#09161276, #091612 58%), url("' + hallArtwork + '")' }}>
     <div className="sect-result-head">
       <div className="sect-seal"><Mountain size={27} aria-hidden="true" /></div>
-      <h2>{won ? '山门无恙' : '山门失守'}</h2>
+      <h1>{won ? '山门无恙' : '山门失守'}</h1>
       <p>守完 {report.completedWaves} 波 · 山门余 {report.gate} 点耐久</p>
     </div>
     <div className="sect-reward"><Coins size={20} aria-hidden="true" /><strong>历练材料 +{materials}</strong><span>{claimed ? '已领取 · ' : '领取后 · '}{nextBalance} 份</span></div>
     <div className="sect-result-columns">
-      <div><h3>漏怪路线</h3>{report.leaks.length === 0 ? <p>无敌人入门</p> : <ul>{report.leaks.map((leak, index) =>
+      <div><h3>失守路线</h3>{report.leaks.length === 0 ? <p>无敌人入门</p> : <ul>{report.leaks.map((leak, index) =>
         <li key={index}>第 {leak.wave} 波 · {LANE_NAMES[leak.lane]} · {ENEMY_NAMES[leak.kind]} −{leak.damage} 耐久</li>)}</ul>}</div>
       <div><h3>倒地弟子</h3>{report.fallen.length === 0 ? <p>无弟子倒地</p> : <ul>{report.fallen.map(unit =>
         <li key={unit.discipleId}>第 {unit.wave} 波 · {unit.name}</li>)}</ul>}<p>所有弟子回宗后恢复。</p></div>
