@@ -399,3 +399,45 @@ html:has(.sect-battle-stage[data-expanded="true"]) { overflow: hidden; }
 
 .sect-spell-icon { overflow: hidden; background: radial-gradient(ellipse at bottom, var(--skill-shadow), #0c1917); }
 .sect-spell-icon img { width: 100%; height: 100%; object-fit: contain; }
+
+.sect-kill-meter small { font-size: .72em; white-space: nowrap; color: var(--sect-gold); }
+.sect-map-action .sect-wave-reward { color: var(--sect-gold); }
+.sect-intel li small { display: block; color: var(--sect-muted); }
+
+.sect-unit-upgrades {
+  display: grid;
+  gap: 6px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--sect-rule);
+}
+.sect-unit-upgrades h3 { color: var(--sect-gold); font-size: .86rem; }
+.sect-upgrade-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); gap: 5px; }
+.sect-upgrade {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 7px;
+  border: 1px solid #6b754f;
+  border-radius: 6px;
+  color: var(--sect-ink);
+  background: #243b2c;
+  text-align: left;
+}
+.sect-upgrade:not([aria-disabled="true"]):hover, .sect-upgrade:focus-visible { border-color: var(--sect-gold); }
+.sect-upgrade[aria-disabled="true"] { cursor: default; background: #172c24; border-color: var(--sect-rule); }
+.sect-upgrade-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 6px; font-size: .76rem; }
+.sect-upgrade-title b { color: var(--sect-gold); font-weight: 600; }
+.sect-upgrade[aria-disabled="true"] .sect-upgrade-title b { color: var(--sect-muted); }
+.sect-upgrade small { font-size: .7rem; line-height: 1.4; color: #c4d5c5; }
+.sect-map svg .sect-cell-upgrade-preview { fill: #73fce080; stroke: #d9fff2; stroke-dasharray: 3 2; }
+
+@media (max-width: 700px) {
+  .sect-kill-meter { flex-wrap: wrap; }
+  .sect-wave-strip .sect-battle-meters { grid-column: 1 / -1; }
+  .sect-wave-strip .sect-wave-control { grid-column: 1 / -1; }
+}
+
+.sect-wave-schedule summary { cursor: pointer; padding: 6px 0; color: var(--sect-gold); font-size: .8rem; }

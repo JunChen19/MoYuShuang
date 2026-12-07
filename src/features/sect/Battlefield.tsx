@@ -9,9 +9,10 @@ type Props = {
   state: BattleState
   onPad: (padId: number) => void
   onCell: (cellId: number) => void
+  onUnit: (discipleId: string) => void
   selectedPad?: number | null
-  selectedUnit?: string | null
-  highlightedCells?: number[]
+  highlightedCells?: readonly number[]
+  previewCells?: readonly number[]
   targetMode?: 'cell' | 'unit' | null
   selectedCell?: number | null
 }
@@ -230,7 +231,7 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
       </g>
     </>}
     {typeof effect.damage === 'number' && effect.damage > 0 && <g transform={`translate(${to.x},${to.y - 29})`}>
-      <text className="sect-fx-damage" data-defeated={effect.defeated}>−{effect.damage}</text>
+      <text className="sect-fx-damage" data-defeated={effect.defeated}>−{Math.round(effect.damage * 10) / 10}</text>
     </g>}
     {effect.defeated && <g transform={`translate(${position(to)})`}>
       <path className="sect-fx-defeat" d="M-18 -2 -12 -13 -8 -9 -6 0Z M-3 -4 1 -24 6 -14 5 -4Z M8 0 13 -11 19 -6 16 0Z" />
@@ -238,9 +239,7 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
   </g>
 }
 
-export function Battlefield({ state, onPad, onCell, selectedPad, selectedUnit, selectedCell, highlightedCells, targetMode }: Props) {
-  const pad = selectedPad ?? state.units.find(u => u.disciple.id === selectedUnit)?.padId
-  const covered = highlightedCells?.length ? highlightedCells : PADS.find(p => p.id === pad)?.cells ?? []
+export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selectedCell, highlightedCells = [], previewCells = [], targetMode }: Props) {
   const hints = state.phase === 'prepare' && state.wave <= 2 ? makeWave(state.seed, state.wave)?.hintPads ?? [] : []
   const units = new Map(state.units.filter(unit => unit.hp > 0 && unit.padId !== null).map(unit => [unit.padId, unit]))
   const enemies = state.enemies.map(enemy => ({ enemy, point: enemyPosition(enemy) }))
@@ -264,14 +263,15 @@ export function Battlefield({ state, onPad, onCell, selectedPad, selectedUnit, s
 
   const roadTiles = CELLS.map(c => {
     const selected = selectedCell === c.id
-    const marked = covered.includes(c.id) || selected
+    const previewed = previewCells.includes(c.id)
+    const marked = highlightedCells.includes(c.id) || previewed || selected
     return <g key={c.id} transform={`translate(${position(project(c))})`} role={cellControls ? 'button' : undefined}
       tabIndex={cellControls ? 0 : undefined} aria-label={cellControls ? LANE_NAMES[c.lane] + '第' + (c.id >= 12 ? c.id - 11 : c.id % 4 + 1) + '格' : undefined}
       aria-pressed={cellControls ? selected : undefined} aria-hidden={!cellControls}
       className={cellControls ? 'sect-map-control' : undefined} onKeyDown={e => cellControls && activate(e, () => onCell(c.id))}
       onClick={() => cellControls && onCell(c.id)}>
       <path d={marked || cellControls ? 'M0 -11 16 0 0 11 -16 0Z' : 'M0 -4 6 0 0 4 -6 0Z'}
-        className={selected ? 'sect-cell-selected' : marked ? 'sect-cell-covered' : cellControls ? 'sect-cell-target' : 'sect-cell-idle'} />
+        className={selected ? 'sect-cell-selected' : marked ? previewed ? 'sect-cell-covered sect-cell-upgrade-preview' : 'sect-cell-covered' : cellControls ? 'sect-cell-target' : 'sect-cell-idle'} />
       {cellControls && <><circle r="17" className="focus-ring" /><circle className="sect-cell-hit" r="24" fill="transparent" /></>}
     </g>
   })
@@ -304,7 +304,7 @@ export function Battlefield({ state, onPad, onCell, selectedPad, selectedUnit, s
       {!cellControls && roadTiles}
       <g aria-hidden="true" pointerEvents="none">
         {PADS.map(p => <g key={p.id} transform={`translate(${position(project(p))})`}>
-          <PadStone selected={pad === p.id} hinted={hints.includes(p.id)} occupied={units.has(p.id)} id={p.id} />
+          <PadStone selected={selectedPad === p.id} hinted={hints.includes(p.id)} occupied={units.has(p.id)} id={p.id} />
         </g>)}
       </g>
       <g pointerEvents="none">
@@ -322,15 +322,25 @@ export function Battlefield({ state, onPad, onCell, selectedPad, selectedUnit, s
       </g>
       {PADS.map(p => {
         const unit = units.get(p.id)
-        const active = state.phase === 'prepare' || (targetMode === 'unit' && Boolean(unit))
+        const active = state.phase === 'prepare' || (!cellControls && Boolean(unit))
         if (!active) return null
         return <g key={p.id} transform={`translate(${position(project(p))})`} role="button" tabIndex={0}
-          aria-pressed={pad === p.id}
+          aria-pressed={selectedPad === p.id}
           aria-label={'阵台' + (p.id + 1) + (unit ? '，' + unit.disciple.name + '，' + ROLE_INFO[unit.disciple.role].name : '，空位')}
           className="sect-map-control" onKeyDown={e => activate(e, () => onPad(p.id))} onClick={() => onPad(p.id)}>
           <ellipse rx="27" ry="14" className="focus-ring" />
-          <ellipse className="sect-pad-hit" cy="-7" rx="27" ry="25" fill="transparent" />
-          {unit && <rect x="-18" y="-51" width="36" height="36" fill="transparent" />}
+          <ellipse className="sect-pad-hit" cy="0" rx="27" ry="18" fill="transparent" />
+        </g>
+      })}
+      {!cellControls && PADS.map(p => {
+        const unit = units.get(p.id)
+        if (!unit) return null
+        const { id, name } = unit.disciple
+        return <g key={id} transform={`translate(${position(project(p))})`} role="button" tabIndex={0}
+          aria-label={`${targetMode === 'unit' ? '施术目标' : '选择弟子'} ${name}`}
+          className="sect-map-control" onKeyDown={event => activate(event, () => onUnit(id))} onClick={() => onUnit(id)}>
+          <ellipse cy="-1" rx="27" ry="14" className="focus-ring" />
+          <rect x="-22" y="-61" width="44" height="43" fill="transparent" />
         </g>
       })}
     </svg>

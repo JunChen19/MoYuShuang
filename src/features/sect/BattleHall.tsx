@@ -2,7 +2,9 @@ import { ArrowRight, Coins, Crosshair, Flame, Maximize, Minimize, Pause, Play, S
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
   applyFormation, castLegacy, castSpell, configureUnit, getFormationCost, getPreview,
-  getSpellTargets, setPaused, SPELL_COST, startWave, WAVE_COUNT, type BattleState, type Spell,
+  getAttackCells, getSkillCells, getSpellTargets, getUpgradeCost, getUpgradeDescription, getUpgradeLevel,
+  isUpgradeSupported, KILLS_PER_STONE, purchaseUpgrade, setPaused, SPELL_COST, startWave,
+  UPGRADE_COSTS, UPGRADE_TYPES, WAVE_COUNT, WAVE_STONE_REWARD, type BattleState, type Spell, type UpgradeType,
 } from './combat'
 import { CELLS, ENEMY_NAMES, LANE_NAMES, PADS, type WavePreview } from './combat-data'
 import { REALM_NAMES, ROLE_INFO } from './model'
@@ -29,6 +31,14 @@ type Unit = BattleState['units'][number]
 type Formation = Parameters<typeof applyFormation>[1][number][]
 type Skill = Spell | 'legacy'
 
+const upgradeNames = {
+  damage: '攻击力',
+  speed: '攻速',
+  range: '射界',
+  support: '辅助',
+  tank: '坦度',
+} satisfies Record<UpgradeType, string>
+
 function cellName(id: number) {
   const cell = CELLS.find(cell => cell.id === id)
   return cell ? LANE_NAMES[cell.lane] + '第 ' + (id >= 12 ? id - 11 : id % 4 + 1) + ' 格' : '道路'
@@ -40,6 +50,7 @@ function unitLocation(unit: Unit) {
 
 export function BattleHall({ battle, onChange }: { battle: BattleState; onChange: BattleChange }) {
   const [expanded, setExpanded] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -70,24 +81,31 @@ export function BattleHall({ battle, onChange }: { battle: BattleState; onChange
   return <div ref={stageRef} className="sect-battle-stage" data-expanded={expanded} role={expanded ? 'dialog' : undefined}
     aria-label={expanded ? '放大的归山道战场' : undefined} aria-modal={expanded || undefined} onKeyDown={handleKeyDown}>
     <BattleWave key={battle.wave + '-' + battle.phase} battle={battle} onChange={onChange}
-      expanded={expanded} onZoom={() => setExpanded(value => !value)} />
+      selectedId={selectedId} onSelect={setSelectedId} expanded={expanded} onZoom={() => setExpanded(value => !value)} />
   </div>
 }
 
-function BattleWave({ battle, onChange, expanded, onZoom }: {
+function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom }: {
   battle: BattleState
   onChange: BattleChange
+  selectedId: string | null
+  onSelect: (id: string | null) => void
   expanded: boolean
   onZoom: () => void
 }) {
   const [unitId, setUnitId] = useState<string | null>(null)
+  const [rangePreview, setRangePreview] = useState(false)
   const [pad, setPad] = useState<number | null>(null)
   const [skill, setSkill] = useState<Skill | null>(null)
   const [target, setTarget] = useState<string | number | null>(null)
   const preparing = battle.phase === 'prepare'
   const unit = battle.units.find(candidate => candidate.disciple.id === unitId)
   const padUnit = pad === null ? undefined : battle.units.find(candidate => candidate.padId === pad && candidate.hp > 0)
-  const targetUnit = battle.units.find(candidate => candidate.disciple.id === target)
+  const selected = battle.units.find(candidate => candidate.disciple.id === selectedId && candidate.hp > 0)
+  const targetUnit = battle.units.find(candidate => candidate.disciple.id === target && candidate.hp > 0)
+  const settingsUnit = unit ?? selected
+  const upgradeUnit = selected && selected.padId !== null ? selected : undefined
+  const unitSkill = skill === 'guard' || skill === 'legacy'
   const isCellSkill = skill === 'sword' || skill === 'mountain'
   const changes: Formation = []
   if (unit && unit.hp > 0 && pad !== null && unit.padId !== pad) {
@@ -98,15 +116,30 @@ function BattleWave({ battle, onChange, expanded, onZoom }: {
 
   function cancelSkill() { setSkill(null); setTarget(null) }
 
+  function selectUnit(id: string | null) {
+    setRangePreview(false)
+    onSelect(id)
+  }
+
+  function chooseUnit(id: string) {
+    if (isCellSkill) return
+    if (unitSkill) {
+      setTarget(id)
+      return
+    }
+    const nextId = id === (preparing ? unitId : selectedId) ? null : id
+    if (preparing) setUnitId(nextId)
+    selectUnit(nextId)
+  }
+
   function choosePad(id: number) {
     if (preparing) {
       setPad(id)
+      if (!unitId) selectUnit(battle.units.find(candidate => candidate.padId === id && candidate.hp > 0)?.disciple.id ?? null)
       return
     }
-    if (skill === 'guard' || skill === 'legacy') {
-      const occupant = battle.units.find(candidate => candidate.padId === id && candidate.hp > 0)
-      if (occupant) setTarget(occupant.disciple.id)
-    }
+    const occupant = battle.units.find(candidate => candidate.padId === id && candidate.hp > 0)
+    if (occupant) chooseUnit(occupant.disciple.id)
   }
 
   function applySkill(state: BattleState) {
@@ -115,9 +148,22 @@ function BattleWave({ battle, onChange, expanded, onZoom }: {
     return castSpell(state, skill, target)
   }
 
-  const highlightedCells = target === null || !skill ? undefined
-    : skill === 'legacy' ? PADS.find(item => item.id === targetUnit?.padId)?.cells
-      : getSpellTargets(battle, skill, target)
+  const displayedPad = preparing && pad !== null ? pad : selected?.padId
+  const rangeUnit = preparing && pad !== null ? unit ?? padUnit : selected
+  const displayedRange = rangeUnit
+    ? getAttackCells(rangeUnit, displayedPad)
+    : PADS.find(item => item.id === displayedPad)?.cells ?? []
+  const previewRange = !skill && rangePreview && rangeUnit && upgradeUnit === rangeUnit &&
+    getUpgradeLevel(rangeUnit, 'range') < UPGRADE_COSTS.length
+    ? getAttackCells(rangeUnit, displayedPad, getUpgradeLevel(rangeUnit, 'range') + 1)
+      .filter(cell => !displayedRange.includes(cell))
+    : undefined
+  const highlightedCells = !skill ? displayedRange
+    : target === null ? []
+      : skill === 'legacy' ? targetUnit ? getSkillCells(targetUnit) : []
+        : getSpellTargets(battle, skill, target)
+  const activePad = skill ? targetUnit?.padId : displayedPad
+  const kills = battle.kills ?? 0
   const preview = getPreview(battle)
   const next = getPreview(battle, 1)
   const opening = preparing && battle.wave === 1 && battle.units.every(candidate => candidate.padId === null)
@@ -139,6 +185,10 @@ function BattleWave({ battle, onChange, expanded, onZoom }: {
       <div className="sect-meters sect-battle-meters" role="group" aria-label="山门资源">
         <span><Shield size={15} aria-hidden="true" /> 耐久 <b>{battle.gate}/8</b></span>
         <span><Coins size={15} aria-hidden="true" /> 灵石 <b>{battle.stones}</b></span>
+        <span className="sect-kill-meter" aria-label={`累计击杀 ${kills}，距离下 1 灵石 ${KILLS_PER_STONE - kills % KILLS_PER_STONE} 击杀`}>
+          击杀 <b>{kills}</b>
+          <small aria-hidden="true">{kills % KILLS_PER_STONE}/{KILLS_PER_STONE} → +1 灵石</small>
+        </span>
         <span><Flame size={15} aria-hidden="true" /> 真元 <b>{battle.qi}/4</b></span>
       </div>
       {preparing
@@ -157,21 +207,22 @@ function BattleWave({ battle, onChange, expanded, onZoom }: {
     <div className="sect-battle-grid">
       <section className="sect-panel sect-battlefield" aria-label="山门战场">
         {preparing && preview && <p className="sect-intel-mobile">
-          <b>本波</b> {preview.groups.map(group => LANE_NAMES[group.lane] + ' ' + ENEMY_NAMES[group.kind] + '×' + group.count).join('、')}
+          <b>本波</b> {preview.wave <= 2 ? preview.groups.map(group => LANE_NAMES[group.lane] + ' ' + ENEMY_NAMES[group.kind] + '×' + group.count).join('、') : preview.title + ' · 共 ' + waveSize(preview) + ' 敌'}
           {next && <> · <b>下波</b> {next.title}（{[...new Set(next.groups.map(group => LANE_NAMES[group.lane]))].join('、')}）</>}
         </p>}
         {expanded && <p className="sect-map-pan-hint">横向滑动查看整张战场</p>}
         <div className="sect-map-viewport" tabIndex={expanded ? 0 : undefined} aria-label={expanded ? '可横向滚动的战场' : undefined}>
-          <Battlefield state={battle} selectedPad={preparing ? pad : targetUnit?.padId} selectedUnit={unitId}
-            selectedCell={typeof target === 'number' ? target : null} highlightedCells={highlightedCells}
+          <Battlefield state={battle} selectedPad={activePad} onUnit={chooseUnit}
+            selectedCell={typeof target === 'number' ? target : null} highlightedCells={highlightedCells} previewCells={previewRange}
             targetMode={isCellSkill ? 'cell' : skill ? 'unit' : null} onPad={choosePad}
             onCell={id => { if (isCellSkill) setTarget(id) }} />
         </div>
         {preparing ? <div className="sect-map-action">
           <div>
             <strong>{pad === null ? unit ? '为' + unit.disciple.name + '选择石台' : '布阵' : '第 ' + (pad + 1) + ' 台'}</strong>
-            {pad !== null && <p>{'射界 ' + (PADS.find(item => item.id === pad)?.cells.map(cellName).join('、') ?? '')}</p>}
-            {unit?.disciple.role === 'body' && pad !== null && <p>阻挡格 {PADS.find(item => item.id === pad)?.blockCells.map(cellName).join('、')}</p>}
+            {pad !== null && <p>射界 {displayedRange.map(cellName).join('、')}</p>}
+            {rangeUnit?.disciple.role === 'body' && pad !== null && <p>阻挡格 {PADS.find(item => item.id === pad)?.blockCells.map(cellName).join('、')}</p>}
+            {battle.wave > 1 && <p className="sect-wave-reward">每次进入下一波备战 +{WAVE_STONE_REWARD} 灵石</p>}
             <p>{changes.length > 0
               ? cost !== null
                 ? (changes.length === 2 ? '对调两人' : unit?.padId === null ? '首次部署' : '转台') + ' · ' + cost + ' 灵石'
@@ -184,7 +235,7 @@ function BattleWave({ battle, onChange, expanded, onZoom }: {
             onChange(state => applyFormation(state, suggested))
           }}>按敌情布阵 · {suggestedCost} 灵石</button>}
           {(pad !== null || unitId !== null) && <div className="sect-inline">
-            <button type="button" className="sect-button" onClick={() => { setPad(null); setUnitId(null) }}><X size={15} aria-hidden="true" /> 清除</button>
+            <button type="button" className="sect-button" onClick={() => { setPad(null); setUnitId(null); selectUnit(null) }}><X size={15} aria-hidden="true" /> 清除</button>
             {changes.length > 0 && <button type="button" className="sect-button sect-button-main" disabled={cost === null} onClick={() => {
               onChange(state => applyFormation(state, changes))
               setPad(null)
@@ -234,12 +285,12 @@ function BattleWave({ battle, onChange, expanded, onZoom }: {
       </section>
       <aside className="sect-battle-side">
         <section className="sect-panel sect-deploy">
-          <div className="sect-section-title"><h2>守阵弟子</h2></div>
+          <div className="sect-section-title"><h2>守阵弟子</h2>{!skill && !upgradeUnit && <small>选中上阵弟子可花灵石强化</small>}</div>
           <div className="sect-units">
             {battle.units.map(candidate => <button key={candidate.disciple.id} className="sect-unit" data-fallen={candidate.hp <= 0} type="button"
-              aria-pressed={unitId === candidate.disciple.id || targetUnit?.disciple.id === candidate.disciple.id}
-              disabled={candidate.hp <= 0 || (!preparing && (candidate.padId === null || (skill !== 'guard' && skill !== 'legacy')))}
-              onClick={() => preparing ? setUnitId(candidate.disciple.id === unitId ? null : candidate.disciple.id) : setTarget(candidate.disciple.id)}>
+              aria-pressed={(skill ? targetUnit?.disciple.id : selected?.disciple.id) === candidate.disciple.id}
+              disabled={candidate.hp <= 0 || isCellSkill || (!preparing && candidate.padId === null)}
+              onClick={() => chooseUnit(candidate.disciple.id)}>
               <DisciplePortrait role={candidate.disciple.role} />
               <span><strong>{candidate.disciple.name}</strong><small>{ROLE_INFO[candidate.disciple.role].name} · {REALM_NAMES[candidate.disciple.realm]}</small></span>
               <span className="sect-unit-location">{unitLocation(candidate)}
@@ -247,7 +298,9 @@ function BattleWave({ battle, onChange, expanded, onZoom }: {
               </span>
             </button>)}
           </div>
-          {preparing && unit && <UnitSettings unit={unit} wave={battle.wave} onChange={onChange} />}
+          {upgradeUnit && <UnitUpgrades key={upgradeUnit.disciple.id} battle={battle} unit={upgradeUnit} onChange={onChange}
+            previewPad={displayedPad} onRangePreview={setRangePreview} />}
+          {preparing && settingsUnit && <UnitSettings unit={settingsUnit} wave={battle.wave} onChange={onChange} />}
         </section>
         <section className="sect-panel sect-intel">
           {preview && <WaveIntel title="本波敌情" preview={preview} />}
@@ -258,16 +311,24 @@ function BattleWave({ battle, onChange, expanded, onZoom }: {
   </div>
 }
 
+function waveSize(preview: WavePreview) {
+  return preview.groups.reduce((sum, group) => sum + group.count, 0)
+}
+
 function WaveIntel({ title, preview, quiet }: { title: string; preview: WavePreview; quiet?: boolean }) {
+  const rows = <ul>{preview.groups.map((group, index) => <li key={index}>
+      <img src={import.meta.env.BASE_URL + 'sect/art/' + group.kind + '.webp'} alt="" />
+      <strong>{LANE_NAMES[group.lane]}</strong><span>{ENEMY_NAMES[group.kind]} × {group.count}
+        {group.castCell !== null && <> · {cellName(group.castCell)}读条</>}
+        {preview.wave >= 3 && <small>{group.firstMs / 1000} 秒起{group.count > 1 && ` · 每 ${group.intervalMs / 1000} 秒一名`}</small>}</span>
+    </li>)}</ul>
   return <div className={quiet ? 'sect-intel-next' : 'sect-intel-now'}>
     <div className="sect-intel-head"><h2>{title}</h2><span>第 {preview.wave} 波</span></div>
     <h3>{preview.title}</h3>
     <p>{preview.description}</p>
-    <ul>{preview.groups.map((group, index) => <li key={index}>
-      <img src={import.meta.env.BASE_URL + 'sect/art/' + group.kind + '.webp'} alt="" />
-      <strong>{LANE_NAMES[group.lane]}</strong><span>{ENEMY_NAMES[group.kind]} × {group.count}
-        {!quiet && group.castCell !== null && <> · {cellName(group.castCell)}读条</>}</span>
-    </li>)}</ul>
+    {preview.wave < 3 ? rows : <details className="sect-wave-schedule" key={preview.wave}>
+      <summary>出兵明细 · 共 {waveSize(preview)} 敌</summary>{rows}
+    </details>}
     {!quiet && preview.wave <= 2 && <p className="sect-deploy-tip">建议布在 {preview.hintPads.map(id => id + 1).join('、')} 号石台</p>}
   </div>
 }
@@ -291,7 +352,7 @@ function UnitSettings({ unit, wave, onChange }: { unit: Unit; wave: number; onCh
       <label className="sect-select">布符位置
         <select disabled={!pad} value={config.targetCell ?? ''} onChange={event => configure({ targetCell: event.target.value === '' ? null : Number(event.target.value) })}>
           <option value="">默认覆盖格</option>
-          {pad?.cells.map(cell => <option value={cell} key={cell}>{cellName(cell)}</option>)}
+          {getSkillCells(unit).map(cell => <option value={cell} key={cell}>{cellName(cell)}</option>)}
         </select>
       </label>
     </>}
@@ -306,5 +367,47 @@ function UnitSettings({ unit, wave, onChange }: { unit: Unit; wave: number; onCh
         <option value="rescue">低血救急</option><option value="haste">开战提速</option>
       </select>
     </label>}
+  </div>
+}
+
+function UnitUpgrades({ battle, unit, onChange, previewPad, onRangePreview }: {
+  battle: BattleState; unit: Unit; onChange: BattleChange; previewPad?: number | null
+  onRangePreview: (preview: boolean) => void
+}) {
+  const id = unit.disciple.id
+  const [hoveringRange, setHoveringRange] = useState(false)
+  const [focusingRange, setFocusingRange] = useState(false)
+  useEffect(() => {
+    onRangePreview(hoveringRange || focusingRange)
+    return () => onRangePreview(false)
+  }, [focusingRange, hoveringRange, onRangePreview])
+
+  return <div className="sect-unit-upgrades">
+    <h3>{unit.disciple.name} · 局内强化</h3>
+    {unit.disciple.role === 'mage' && <small>高亮格包含余波。法修瞄准射程内的敌人，命中时波及后方。</small>}
+    <div className="sect-upgrade-options">
+      {UPGRADE_TYPES.filter(type => isUpgradeSupported(unit, type)).map(type => {
+        const level = getUpgradeLevel(unit, type)
+        const price = UPGRADE_COSTS[level]
+        const role = unit.disciple.role
+        const current = level ? getUpgradeDescription(type, level, role) : null
+        const next = price === undefined ? null : getUpgradeDescription(type, level + 1, role)
+        const canBuy = getUpgradeCost(battle, id, type, level) !== null
+        const extraCells = type === 'range' && next
+          ? getAttackCells(unit, previewPad, level + 1).filter(cell => !getAttackCells(unit, previewPad).includes(cell))
+          : null
+        return <button type="button" key={type} className="sect-upgrade" aria-disabled={!canBuy}
+          onClick={event => { if (canBuy && event.detail <= 1) onChange(state => purchaseUpgrade(state, id, type, level)) }}
+          onPointerEnter={type === 'range' ? () => setHoveringRange(true) : undefined}
+          onPointerLeave={type === 'range' ? () => setHoveringRange(false) : undefined}
+          onFocus={type === 'range' ? () => setFocusingRange(true) : undefined}
+          onBlur={type === 'range' ? () => setFocusingRange(false) : undefined}>
+          <span className="sect-upgrade-title"><strong>{upgradeNames[type]} {level}/{UPGRADE_COSTS.length} 级</strong>
+            <b>{price === undefined ? '已满级' : price + ' 灵石'}</b></span>
+          <small>{current && <>{current}{next && ' → '}</>}{next}</small>
+          {extraCells && <small>{extraCells.length ? '本台新增 ' + extraCells.map(cellName).join('、') : '本台下一级无新增普攻格'}</small>}
+        </button>
+      })}
+    </div>
   </div>
 }

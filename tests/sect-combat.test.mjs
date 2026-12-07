@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   BATTLE_EFFECT_TICKS, MAX_BATTLE_EFFECTS, CELLS, PADS, applyFormation, castLegacy, castSpell, configureUnit, createBattle, getFormationCost,
-  getPreview, getSpellTargets, setPaused, startWave, stepBattle,
+  getPreview, getSpellTargets, getUpgradeLevel, purchaseUpgrade, setPaused, startWave, stepBattle,
 } from '../src/features/sect/combat.ts';
+
+import { makeWave } from '../src/features/sect/combat-data.ts';
 
 const roles = ['sword', 'mage', 'body', 'array', 'talisman', 'alchemist'];
 const roster = (units, realm = 0, branch = 0) => units.map((role, index) => ({
@@ -84,12 +86,12 @@ test('排阵预览不扣灵石，须原子确认双人对调且每波最多移�
   const next = playWave(start);
   const swap = [{ discipleId: '0', padId: 2 }, { discipleId: '1', padId: 1 }];
   assert.equal(getFormationCost(next, swap), 2);
-  assert.equal(next.stones, 2);
+  assert.ok(next.stones >= 3);
   assert.deepEqual(next.units.map(unit => unit.padId), [1, 2, 11]);
   assert.equal(applyFormation(next, [swap[0]]), next);
   const changed = applyFormation(next, swap);
   assert.deepEqual(changed.units.map(unit => unit.padId), [2, 1, 11]);
-  assert.equal(changed.stones, 0);
+  assert.equal(changed.stones, next.stones - 2);
   const extra = { ...changed, stones: 5 };
   assert.equal(applyFormation(extra, [{ discipleId: '2', padId: 10 }]), extra);
   assert.equal(applyFormation(startWave(next), swap).units[0].padId, 1);
@@ -221,11 +223,21 @@ test('结丹六职选变式时同时承担相应代价', () => {
   }
 });
 
-test('首局三剑炼气可守完八波', () => {
+test('三名炼气剑修以本局收入强化后可守完八波', () => {
   let state = deploy(createBattle(0, roster(['sword', 'sword', 'sword'])), [9, 10, 11]);
-  while (state.phase === 'prepare') state = playWave(state);
+  while (state.phase === 'prepare') {
+    for (let level = 0; level < 3; level++) {
+      for (const type of ['range', 'damage', 'speed']) {
+        for (const unit of state.units) {
+          if (getUpgradeLevel(unit, type) === level) state = purchaseUpgrade(state, unit.disciple.id, type, level);
+        }
+      }
+    }
+    state = playWave(state, true);
+  }
   assert.equal(state.phase, 'won');
   assert.equal(state.completedWaves, 8);
+  assert.ok(state.units.some(unit => getUpgradeLevel(unit, 'damage') >= 2));
 });
 
 test('最后一击记录实际命中位置，敌人移除后仍可显示，到下一波清空', () => {
@@ -299,4 +311,15 @@ test('旧存档可生成事件，暂停保持快照，固定步长清理过期�
   const playing = setPaused(paused, false);
   assert.deepEqual(stepBattle(playing, BATTLE_EFFECT_TICKS - 1).effects, after.effects);
   assert.deepEqual(stepBattle(playing, BATTLE_EFFECT_TICKS).effects, []);
+});
+
+test('更新前已开战的存档继续原波表，下一波采用增援波表', () => {
+  const seed = 19;
+  const wave = 4;
+  const resumed = { ...startWave({ ...createBattle(seed, []), wave }), wavePlanVersion: undefined };
+  assert.deepEqual(getPreview(resumed), makeWave(seed, wave, false));
+  assert.deepEqual(getPreview(resumed, 1), makeWave(seed, wave + 1));
+  assert.notDeepEqual(getPreview(resumed), makeWave(seed, wave));
+  const following = startWave({ ...resumed, phase: 'prepare', wave: wave + 1 });
+  assert.deepEqual(getPreview(following), makeWave(seed, wave + 1));
 });

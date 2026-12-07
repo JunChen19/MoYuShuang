@@ -63,7 +63,7 @@ function seedBit(seed: number, index: number): boolean {
   return ((value ^ (value >>> 15)) & 1) === 1;
 }
 
-export function makeWave(seed: number, wave: number): WavePreview | null {
+export function makeWave(seed: number, wave: number, includeReinforcements = true): WavePreview | null {
   const left = seedBit(seed, 0) ? 'north' : 'south';
   const right = left === 'north' ? 'south' : 'north';
   const firstPads = left === 'north' ? [1, 2, 11] : [7, 8, 11];
@@ -78,14 +78,60 @@ export function makeWave(seed: number, wave: number): WavePreview | null {
   if (wave < 3 || wave > 8) return null;
 
   const node = wave < 7 ? Math.floor((wave - 3) / 2) + 1 : wave - 4;
-  const crowds = (seedBit(seed, node) === (wave % 2 === 1));
-  const major = wave >= 5;
+  const converge = seedBit(seed, node) === (wave % 2 === 1);
   const late = wave >= 7;
   const first = seedBit(seed, node + 4) ? left : right;
   const second = first === left ? right : left;
   const approach = first === 'north' ? [1, 2] : [7, 8];
+  if (!includeReinforcements) return legacyWave(wave, converge, first, second, approach);
 
-  if (crowds) return {
+  const frontLoaded = seedBit(seed, wave + 12);
+  const bulk = wave >= 5 ? 5 : 4;
+
+  if (converge) {
+    const reinforcement = frontLoaded ? first : second;
+    return {
+      wave, title: late ? '三路攻山' : '同潮汇流',
+      description: `三路游寇近同步进入归山道，${LANE_NAMES[reinforcement]}在${frontLoaded ? '前段' : '后段'}加派援兵。${late ? '首领抗控制，入门扣两点。' : '范围伤和阻挡可应付合流。'}`,
+      groups: [
+        group(first, bulk, 2500, 4300),
+        group('middle', bulk, 2800, 4300),
+        group(second, bulk, 3300, 4300),
+        group(reinforcement, wave >= 6 ? 2 : 1, frontLoaded ? 4600 : 13300, 4300),
+        ...(wave >= 5 ? [group('middle', 1, 14800, 0, 'shield')] : []),
+        ...(late ? [group(reinforcement, 1, wave === 8 ? 15500 : 19300, 0, 'boss')] : []),
+        ...(wave === 8 ? [group('middle', 1, 20400, 0)] : []),
+      ].sort((a, b) => a.firstMs - b.firstMs),
+      hintPads: [9, 10, 11],
+    };
+  }
+
+  const relief = frontLoaded ? 'middle' : second;
+  const reliefMs = frontLoaded ? 6700 : 12800;
+  const bossLane = frontLoaded ? first : 'middle';
+  return {
+    wave, title: late ? '错峰攻山' : '错峰拆防',
+    description: `${LANE_NAMES[first]}先压进，${LANE_NAMES[relief]}的援兵在${frontLoaded ? '前段' : '后段'}集中到场。拆防精英有台则拆防，无台则蓄盾。符术、镇山或击杀可中断读条，精英入门扣两点。`,
+    groups: [
+      group(first, bulk, 2300, 4000),
+      group(first, 1, 6200, 0, 'breaker'),
+      group(second, bulk, 5900, 4000),
+      group(second, 1, 14100, 0, wave >= 5 ? 'breaker' : 'shield'),
+      group(relief, wave >= 5 ? 3 : 2, reliefMs, 1800),
+      ...(wave >= 4 ? [group('middle', 1, 16100, 0)] : []),
+      ...(wave >= 6 ? [group('middle', 1, 18400, 0)] : []),
+      ...(late ? [group(bossLane, 1, 19400, 0, 'boss', 1)] : []),
+      ...(wave === 8 ? [group(first, 1, 18300, 0)] : []),
+    ].sort((a, b) => a.firstMs - b.firstMs),
+    hintPads: [...approach, 11],
+  };
+}
+
+// Already-started waves in older saves retain their original spawn tables.
+function legacyWave(wave: number, converge: boolean, first: Lane, second: Lane, approach: number[]): WavePreview {
+  const major = wave >= 5;
+  const late = wave >= 7;
+  if (converge) return {
     wave, title: late ? '三路攻山' : '同潮汇流',
     description: late ? '三路齐发，首领压阵。首领抗控制，漏门扣两点山门。' : '三路近同步出兵，游寇会在归山道重叠。范围伤和阻挡能延长输出时间。',
     groups: [

@@ -1,6 +1,6 @@
 import { ArrowRight, Coins, Flame, Leaf, Mountain, Plus, RefreshCw, ScrollText, Shield, Sparkles, Swords, WandSparkles } from 'lucide-react'
 import { useState } from 'react'
-import type { BattleState } from './combat'
+import { getUpgradeLevel, UPGRADE_TYPES, type BattleState } from './combat'
 import { ENEMY_NAMES, LANE_NAMES, makeWave } from './combat-data'
 import { BREAKTHROUGH_COSTS, EXPANSION_COST, MAX_SEATS, REALM_NAMES, RECRUIT_COST, ROLE_INFO, type Disciple, type SectAction, type SectSave, type Seat } from './model'
 
@@ -158,6 +158,7 @@ export function SectResult({ report, materials, balance, claimed, busy, onReturn
   busy: boolean
   onReturn: () => void
 }) {
+  const upgrades = report.units.reduce((total, unit) => total + UPGRADE_TYPES.reduce((levels, type) => levels + getUpgradeLevel(unit, type), 0), 0)
   const won = report.phase === 'won'
   const nextBalance = balance + (claimed ? 0 : materials)
   return <section className="sect-panel sect-result" data-outcome={won ? 'won' : 'lost'} style={{ backgroundImage: 'linear-gradient(#09161276, #091612 58%), url("' + hallArtwork + '")' }}>
@@ -165,6 +166,7 @@ export function SectResult({ report, materials, balance, claimed, busy, onReturn
       <div className="sect-seal"><Mountain size={27} aria-hidden="true" /></div>
       <h1>{won ? '山门无恙' : '山门失守'}</h1>
       <p>守完 {report.completedWaves} 波 · 山门余 {report.gate} 点耐久</p>
+      {report.kills !== undefined && <p>击败 {report.kills} 敌 · 临阵强化 {upgrades} 次</p>}
     </div>
     <div className="sect-reward"><Coins size={20} aria-hidden="true" /><strong>历练材料 +{materials}</strong><span>{claimed ? '已领取 · ' : '领取后 · '}{nextBalance} 份</span></div>
     <div className="sect-result-columns">
