@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import { applySect, applySectChange, battleMaterials, loadSect, sectStorageKey } from '../src/features/sect/model.ts'
+
+const entries = new Map()
+const lockQueues = new Map()
+
+Object.defineProperty(globalThis, 'localStorage', {
+  value: {
+    getItem: key => entries.get(key) ?? null,
+    setItem: (key, value) => { entries.set(key, value) },
+  },
+  configurable: true,
+})
+Object.defineProperty(navigator, 'locks', {
+  value: {
+    request(key, operation) {
+      const task = (lockQueues.get(key) ?? Promise.resolve()).then(operation)
+      lockQueues.set(key, task.catch(() => {}))
+      return task
+    },
+  },
+  configurable: true,
+})
+
+beforeEach(() => {
+  entries.clear()
+  lockQueues.clear()
+})
+
+async function found(accountId = null) {
+  let save = await loadSect(accountId)
+  for (let seatId = 1; seatId <= 3; seatId++) {
+    const candidateId = save.seats[seatId - 1].candidates[0].id
+    save = await applySect(accountId, save.revision, { type: 'recruit', seatId, candidateId })
+  }
+  return save
+}
+
+async function earnWin(accountId, save, id) {
+  const begin = await applySect(accountId, save.revision, { type: 'begin', battle: { id, seed: 42, snapshot: { wave: 1 } } })
+  return applySect(accountId, begin.revision, { type: 'settle', battleId: id, won: true, completedWaves: 8 })
+}
+
+test('founding drafts reopen at the same seat with three distinct candidates and one refresh each', async (context) => {
+  context.mock.method(Math, 'random', () => 0)
+  let save = await loadSect()
+  assert.equal(save.seats[1].candidates.length, 0)
+  assert.equal(save.seats[2].candidates.length, 0)
+  const recruits = []
+  for (let seatId = 1; seatId <= 3; seatId++) {
+    const draft = save.seats[seatId - 1]
+    assert.equal(new Set(draft.candidates.map(candidate => candidate.role)).size, 3)
+    assert.equal(new Set(draft.candidates.map(candidate => candidate.name)).size, 3)
+    assert.deepEqual(await loadSect(), save)
+    save = await applySect(null, save.revision, { type: 'refresh', seatId })
+    const refreshed = save.seats[seatId - 1]
+    assert.equal(refreshed.refreshed, true)
+    assert.notEqual(refreshed.candidates[0].id, draft.candidates[0].id)
+    assert.deepEqual(refreshed.candidates.map(candidate => candidate.role), draft.candidates.map(candidate => candidate.role))
+    assert.deepEqual(await loadSect(), save)
+    assert.equal((await applySectChange(null, save.revision, { type: 'refresh', seatId })).accepted, false)
+    assert.equal((await applySectChange(null, save.revision, { type: 'recruit', seatId, candidateId: draft.candidates[0].id })).accepted, false)
+    recruits.push(refreshed.candidates[0])
+    save = await applySect(null, save.revision, { type: 'recruit', seatId, candidateId: refreshed.candidates[0].id })
+  }
+  assert.equal(save.materials, 0)
+  assert.deepEqual(save.seats.map(seat => seat.disciple), recruits)
+  assert.deepEqual(recruits.map(disciple => disciple.role), ['sword', 'sword', 'sword'])
+  assert.equal(new Set(recruits.map(disciple => disciple.name)).size, 3)
+  assert.deepEqual(await loadSect(), save)
+})
+
+test('accounts keep independent drafts and race losers receive the updated revision with a rejection', async () => {
+  const [guest, first, other] = await Promise.all([loadSect(), loadSect('first'), loadSect('other')])
+  const action = { type: 'refresh', seatId: 1 }
+  const attempts = await Promise.all([
+    applySectChange('first', first.revision, action),
+    applySectChange('first', first.revision, action),
+  ])
+  assert.deepEqual(attempts.map(result => result.accepted), [true, false])
+  assert.deepEqual(attempts[0].save, attempts[1].save)
+  assert.deepEqual(await loadSect(), guest)
+  assert.deepEqual(await loadSect('other'), other)
+  assert.notEqual(sectStorageKey('guest'), sectStorageKey(null))
+})
+
+test('expanded seats have independent drafts and charge recruitment only once', async () => {
+  const account = 'expansion'
+  let save = await earnWin(account, await found(account), 'win')
+  save = await applySect(account, save.revision, { type: 'expand' })
+  assert.equal(save.materials, 3)
+  const fourth = save.seats[3]
+  save = await applySect(account, save.revision, { type: 'expand' })
+  assert.equal(save.materials, 0)
+  assert.deepEqual(save.seats[3], fourth)
+  assert.equal(save.seats[4].candidates.length, 3)
+  save = await applySect(account, save.revision, { type: 'refresh', seatId: 5 })
+  assert.equal(save.materials, 0)
+  assert.deepEqual(save.seats[3], fourth)
+  const action = { type: 'recruit', seatId: 4, candidateId: fourth.candidates[0].id }
+  assert.equal((await applySectChange(account, save.revision, action)).accepted, false)
+  save = await earnWin(account, save, 'another')
+  assert.deepEqual(save.seats[3], fourth)
+  const purchases = await Promise.all([
+    applySectChange(account, save.revision, action),
+    applySectChange(account, save.revision, action),
+  ])
+  assert.deepEqual(purchases.map(purchase => purchase.accepted), [true, false])
+  assert.equal(purchases[1].save.materials, 4)
+  assert.deepEqual(purchases[1].save.seats[3].disciple, fourth.candidates[0])
+  save = await applySect(account, purchases[1].save.revision, { type: 'expand' })
+  assert.equal(save.seats.length, 6)
+  save = await earnWin(account, save, 'capacity')
+  assert.equal((await applySectChange(account, save.revision, { type: 'expand' })).accepted, false)
+})
+
+test('breakthroughs charge the four prices and maintain individual branches and variants', async () => {
+  const account = 'cultivation'
+  let save = await found(account)
+  const discipleId = save.seats[0].disciple.id
+  const second = save.seats[1].disciple
+  for (let index = 0; index < 4; index++) {
+    save = await earnWin(account, save, 'win-' + index)
+  }
+  assert.equal(save.materials, 24)
+  const breakthrough = { type: 'breakthrough', discipleId }
+  const configure = { type: 'configure', discipleId, variant: 1 }
+  assert.equal((await applySectChange(account, save.revision, breakthrough)).accepted, false)
+  assert.equal((await applySectChange(account, save.revision, configure)).accepted, false)
+  save = await applySect(account, save.revision, { ...breakthrough, branch: 1 })
+  assert.equal(save.materials, 22)
+  assert.equal(save.seats[0].disciple.realm, 1)
+  save = await applySect(account, save.revision, breakthrough)
+  assert.equal(save.materials, 18)
+  assert.equal(save.seats[0].disciple.realm, 2)
+  save = await applySect(account, save.revision, configure)
+  assert.equal(save.seats[0].disciple.variant, 1)
+  save = await applySect(account, save.revision, breakthrough)
+  assert.equal(save.materials, 12)
+  assert.equal(save.seats[0].disciple.realm, 3)
+  save = await applySect(account, save.revision, breakthrough)
+  assert.equal(save.materials, 4)
+  assert.equal(save.seats[0].disciple.realm, 4)
+  assert.equal(save.seats[0].disciple.branch, 1)
+  assert.equal(save.seats[0].disciple.variant, 1)
+  assert.deepEqual(save.seats[1].disciple, second)
+  assert.equal((await applySectChange(account, save.revision, breakthrough)).accepted, false)
+})
+
+test('battle seed and snapshot survive a reload and settlement pays out once', async () => {
+  let save = await found()
+  const battle = { id: 'round-1', seed: 317, snapshot: { wave: 1 } }
+  save = await applySect(null, save.revision, { type: 'begin', battle })
+  const snapshot = { wave: 7, fallen: ['first disciple'], leaks: ['north', 'south'] }
+  save = await applySect(null, save.revision, { type: 'snapshot', battleId: battle.id, snapshot })
+  assert.deepEqual((await loadSect()).battle, { ...battle, snapshot })
+  const report = { ...snapshot, gate: 0 }
+  const action = { type: 'settle', battleId: battle.id, completedWaves: 6, won: false, report }
+  const results = await Promise.all(Array.from({ length: 2 }, () => applySectChange(null, save.revision, action)))
+  assert.deepEqual(results.map(result => result.accepted), [true, false])
+  save = await loadSect()
+  assert.equal(save.battle, null)
+  assert.equal(save.materials, 3)
+  assert.deepEqual(save.lastResult.report, report)
+  assert.equal((await applySectChange(null, save.revision, action)).accepted, false)
+  save = await applySect(null, save.revision, { type: 'dismissResult', battleId: battle.id })
+  assert.equal(save.lastResult, null)
+  assert.equal((await applySectChange(null, save.revision, { type: 'begin', battle })).accepted, false)
+  assert.equal((await loadSect()).materials, 3)
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(waves => battleMaterials(false, waves)), [0, 0, 1, 1, 2, 2, 3, 3])
+  assert.equal(battleMaterials(true, 8), 6)
+})
+
+test('unknown versions and malformed drafts preserve the original stored bytes', async () => {
+  const original = await loadSect()
+  const key = sectStorageKey()
+  for (const invalid of [
+    JSON.stringify({ ...original, version: 0 }),
+    JSON.stringify({ ...original, seats: [{ ...original.seats[0], candidates: [] }, ...original.seats.slice(1)] }),
+    '{',
+  ]) {
+    entries.set(key, invalid)
+    await assert.rejects(loadSect())
+    await assert.rejects(applySect(null, original.revision, { type: 'refresh', seatId: 1 }))
+    assert.equal(entries.get(key), invalid)
+  }
+})

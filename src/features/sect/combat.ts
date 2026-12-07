@@ -1,0 +1,542 @@
+import { CELLS, ENEMY_NAMES, ENEMY_STATS, LANES, LANE_NAMES, PADS, makeWave } from './combat-data.ts';
+import type { EnemyKind, Lane, WavePreview } from './combat-data.ts';
+import type { Disciple } from './model';
+
+export { CELLS, ENEMY_NAMES, LANE_NAMES, PADS } from './combat-data.ts';
+export type { EnemyKind, Lane, WavePreview } from './combat-data.ts';
+
+export const WAVE_COUNT = 8;
+export const STEP_MS = 100;
+export const SPELL_COST = { sword: 2, mountain: 2, guard: 1 };
+export type Spell = keyof typeof SPELL_COST;
+
+export interface UnitConfig {
+  variant: 0 | 1;
+  eliteOnly: boolean;
+  tonic: 'rescue' | 'haste';
+  targetCell: number | null;
+}
+
+export interface BattleUnit {
+  disciple: Disciple;
+  padId: number | null;
+  hp: number;
+  maxHp: number;
+  config: UnitConfig;
+  barrier: number;
+  barrierTicks: number;
+  hasteTicks: number;
+  legacyTicks: number;
+  cooldown: number;
+  skillCooldown: number;
+  tonics: number;
+  lastAttackTick: number;
+  lastHitTick: number;
+  combo: number;
+  comboId: number | null;
+}
+
+export interface BattleEnemy {
+  id: number;
+  kind: EnemyKind;
+  lane: Lane;
+  cell: number;
+  progress: number;
+  hp: number;
+  maxHp: number;
+  shielded: boolean;
+  castCell: number | null;
+  castDone: boolean;
+  castTicks: number;
+  controlTicks: number;
+  slowTicks: number;
+  immunityTicks: number;
+  cooldown: number;
+  lastHitTick: number;
+}
+
+interface Log { wave: number; tick: number; text: string }
+interface Leak { wave: number; lane: Lane; kind: EnemyKind; damage: number }
+interface Fallen { wave: number; discipleId: string; name: string }
+interface Spawn { tick: number; lane: Lane; kind: EnemyKind; castCell: number | null }
+export interface FormationChange { discipleId: string; padId: number }
+
+export interface BattleState {
+  seed: number;
+  phase: 'prepare' | 'battle' | 'won' | 'lost';
+  paused: boolean;
+  wave: number;
+  tick: number;
+  elapsedTicks: number;
+  completedWaves: number;
+  gate: number;
+  stones: number;
+  qi: number;
+  units: BattleUnit[];
+  enemies: BattleEnemy[];
+  logs: Log[];
+  leaks: Leak[];
+  fallen: Fallen[];
+  usedSpells: Spell[];
+  legacyUsed: boolean;
+  moved: string[];
+  spawns: Spawn[];
+  spawnIndex: number;
+}
+
+export function createBattle(seed: number, disciples: readonly Disciple[]): BattleState {
+  return {
+    seed: seed >>> 0, phase: 'prepare', paused: false, wave: 1, tick: 0, elapsedTicks: 0, completedWaves: 0,
+    gate: 8, stones: 6, qi: 4, enemies: [], logs: [], leaks: [], fallen: [], usedSpells: [],
+    legacyUsed: false, moved: [], spawns: [], spawnIndex: 0,
+    units: disciples.map(disciple => {
+      const maxHp = Math.round((disciple.role === 'body' ? 210 : 130) * realmMultiplier(disciple));
+      return {
+        disciple: { ...disciple }, padId: null, hp: maxHp, maxHp, barrier: 0, barrierTicks: 0,
+        hasteTicks: 0, legacyTicks: 0, cooldown: 0, skillCooldown: 0, tonics: 0,
+        combo: 0, comboId: null, lastAttackTick: -100, lastHitTick: -100,
+        config: { variant: disciple.variant ?? 0, eliteOnly: false, tonic: 'rescue', targetCell: null },
+      };
+    }),
+  };
+}
+
+export function getPreview(state: BattleState, offset: 0 | 1 = 0): WavePreview | null {
+  return makeWave(state.seed, state.wave + offset);
+}
+
+export function getFormationCost(state: BattleState, changes: readonly FormationChange[]): number | null {
+  if (state.phase !== 'prepare' || !changes.length) return null;
+  const destinations = new Map(changes.map(change => [change.discipleId, change.padId]));
+  if (destinations.size !== changes.length) return null;
+  const moved = new Set(state.moved);
+  let cost = 0;
+  for (const [id, padId] of destinations) {
+    const unit = state.units.find(candidate => candidate.disciple.id === id);
+    if (!unit || unit.hp <= 0 || !Number.isInteger(padId) || !PADS[padId] || unit.padId === padId || moved.has(id)) return null;
+    if (unit.padId !== null) moved.add(id);
+    cost += unit.padId === null ? 2 : 1;
+  }
+  const occupants = state.units.map(unit => destinations.get(unit.disciple.id) ?? unit.padId).filter(padId => padId !== null);
+  return moved.size <= 2 && new Set(occupants).size === occupants.length && cost <= state.stones ? cost : null;
+}
+
+export function applyFormation(state: BattleState, changes: readonly FormationChange[]): BattleState {
+  const cost = getFormationCost(state, changes);
+  if (cost === null) return state;
+  const destinations = new Map(changes.map(change => [change.discipleId, change.padId]));
+  const moved = [...state.moved, ...state.units.filter(unit => unit.padId !== null && destinations.has(unit.disciple.id)).map(unit => unit.disciple.id)];
+  const units = state.units.map(unit => {
+    const padId = destinations.get(unit.disciple.id);
+    return padId === undefined ? unit : {
+      ...unit, padId,
+      config: { ...unit.config, targetCell: (unit.disciple.role === 'body' ? PADS[padId].blockCells : PADS[padId].cells).includes(unit.config.targetCell ?? -1) ? unit.config.targetCell : null },
+    };
+  });
+  return { ...state, stones: state.stones - cost, units, moved };
+}
+
+export function configureUnit(state: BattleState, id: string, config: Partial<UnitConfig>): BattleState {
+  const unit = state.units.find(candidate => candidate.disciple.id === id);
+  if (state.phase !== 'prepare' || !unit || unit.hp <= 0) return state;
+  const { role, realm } = unit.disciple;
+  const next = { ...unit.config };
+  if ((config.variant === 0 || config.variant === 1) && (realm >= 3 || (realm === 2 && state.wave === 1))) next.variant = config.variant;
+  if (role === 'talisman' && typeof config.eliteOnly === 'boolean') next.eliteOnly = config.eliteOnly;
+  if (role === 'alchemist' && (config.tonic === 'rescue' || config.tonic === 'haste')) next.tonic = config.tonic;
+  if ((role === 'body' || role === 'talisman') && (config.targetCell === null || (
+    config.targetCell !== undefined && unit.padId !== null &&
+    (role === 'body' ? PADS[unit.padId].blockCells : PADS[unit.padId].cells).includes(config.targetCell)
+  ))) next.targetCell = config.targetCell;
+  if (Object.keys(next).every(key => next[key as keyof UnitConfig] === unit.config[key as keyof UnitConfig])) return state;
+  return { ...state, units: state.units.map(candidate => candidate === unit ? { ...unit, config: next } : candidate) };
+}
+
+export function startWave(state: BattleState): BattleState {
+  const preview = getPreview(state);
+  if (state.phase !== 'prepare' || !preview) return state;
+  const spawns = preview.groups.flatMap(group => Array.from({ length: group.count }, (_, index) => ({
+    tick: (group.firstMs + group.intervalMs * index) / STEP_MS,
+    lane: group.lane, kind: group.kind, castCell: group.castCell,
+  }))).sort((a, b) => a.tick - b.tick);
+  return {
+    ...state, phase: 'battle', paused: false, tick: 0, spawns, spawnIndex: 0,
+    units: state.units.map(unit => ({
+      ...unit, cooldown: 0, skillCooldown: 0, tonics: unit.disciple.role === 'alchemist' && unit.config.variant === 1 ? 2 : 3, combo: 0, comboId: null,
+      barrier: 0, barrierTicks: 0, hasteTicks: 0, legacyTicks: 0,
+      lastAttackTick: -100, lastHitTick: -100,
+    })),
+  };
+}
+
+export function setPaused(state: BattleState, paused: boolean): BattleState {
+  return state.phase === 'battle' && state.paused !== paused ? { ...state, paused } : state;
+}
+
+function mutableCopy(state: BattleState): BattleState {
+  return {
+    ...state, units: state.units.map(unit => ({ ...unit })), enemies: state.enemies.map(enemy => ({ ...enemy })),
+    logs: [...state.logs], leaks: [...state.leaks], fallen: [...state.fallen],
+  };
+}
+
+function log(state: BattleState, text: string) {
+  state.logs.push({ wave: state.wave, tick: state.tick, text });
+  if (state.logs.length > 100) state.logs.shift();
+}
+
+function realmMultiplier(disciple: Disciple) {
+  return 1 + Math.min(disciple.realm * 0.0375, 0.15);
+}
+
+function activeUnits(state: BattleState) {
+  return state.units.filter((unit): unit is BattleUnit & { padId: number } => unit.padId !== null && unit.hp > 0);
+}
+
+function enemyOrder(a: BattleEnemy, b: BattleEnemy) {
+  return stage(b) - stage(a) || b.progress - a.progress || a.id - b.id;
+}
+
+function stage(enemy: BattleEnemy) {
+  return enemy.cell < 12 ? enemy.cell % 4 : enemy.cell - 8;
+}
+
+function stopEnemy(state: BattleState, enemy: BattleEnemy, ticks: number, force = false) {
+  if (!force && enemy.immunityTicks > 0 && !enemy.castTicks) return false;
+  if (enemy.castTicks) {
+    enemy.castTicks = 0;
+    log(state, ENEMY_NAMES[enemy.kind] + '的读条被打断');
+  }
+  enemy.controlTicks = Math.max(enemy.controlTicks, enemy.kind === 'boss' ? Math.min(ticks, 10) : ticks);
+  enemy.immunityTicks = Math.max(enemy.immunityTicks, enemy.controlTicks + (enemy.kind === 'mob' ? 8 : 15));
+  return true;
+}
+
+function enemyDamage(state: BattleState, enemy: BattleEnemy, damage: number, magical = false) {
+  enemy.hp = Math.max(0, enemy.hp - damage * (enemy.shielded && !magical ? 0.65 : 1));
+  enemy.lastHitTick = state.tick;
+}
+
+function applyUnitDamage(state: BattleState, unit: BattleUnit, damage: number) {
+  unit.lastHitTick = state.tick;
+  const absorbed = Math.min(damage, unit.barrier);
+  unit.barrier -= absorbed;
+  unit.hp = Math.max(0, unit.hp - (damage - absorbed));
+  if (unit.hp === 0) {
+    unit.padId = null;
+    state.fallen.push({ wave: state.wave, discipleId: unit.disciple.id, name: unit.disciple.name });
+    log(state, unit.disciple.name + '倒地');
+  }
+}
+
+function moveEnemies(state: BattleState) {
+  const units = activeUnits(state);
+  const blockers = new Map<number, BattleUnit>();
+  const counts = new Map<string, { total: number; mobs: number }>();
+  for (const enemy of state.enemies.sort(enemyOrder)) {
+    enemy.controlTicks = Math.max(0, enemy.controlTicks - 1);
+    enemy.slowTicks = Math.max(0, enemy.slowTicks - 1);
+    enemy.immunityTicks = Math.max(0, enemy.immunityTicks - 1);
+    enemy.cooldown = Math.max(0, enemy.cooldown - 1);
+    const blocker = units.find(unit => {
+      if (unit.disciple.role !== 'body') return false;
+      const pad = PADS[unit.padId];
+      if (enemy.cell !== (unit.config.targetCell ?? pad.blockCells[0])) return false;
+      const occupied = counts.get(unit.disciple.id) ?? { total: 0, mobs: 0 };
+      const reserve = unit.disciple.realm >= 1 && unit.disciple.branch === 0;
+      const extra = unit.legacyTicks > 0 ? 2 : 0;
+      return occupied.total < 2 + extra && (enemy.kind !== 'mob' || !reserve || occupied.mobs < 1 + extra);
+    });
+    if (blocker) {
+      blockers.set(enemy.id, blocker);
+      const occupied = counts.get(blocker.disciple.id) ?? { total: 0, mobs: 0 };
+      counts.set(blocker.disciple.id, { total: occupied.total + 1, mobs: occupied.mobs + Number(enemy.kind === 'mob') });
+    }
+    if (enemy.castCell === enemy.cell && !enemy.castDone) {
+      enemy.castDone = true;
+      enemy.castTicks = 26;
+      log(state, LANE_NAMES[enemy.lane] + ENEMY_NAMES[enemy.kind] + '开始读条');
+    }
+    if (blocker || enemy.controlTicks || enemy.castTicks) continue;
+    enemy.progress += ENEMY_STATS[enemy.kind].speed * (STEP_MS / 1000) * (enemy.slowTicks ? 0.65 : 1);
+    if (enemy.progress < 1 - 1e-9) continue;
+    const next = CELLS[enemy.cell].next;
+    if (next !== null) {
+      enemy.cell = next;
+      enemy.progress = Math.max(0, enemy.progress - 1);
+      continue;
+    }
+    const damage = ENEMY_STATS[enemy.kind].gate;
+    state.gate = Math.max(0, state.gate - damage);
+    state.leaks.push({ wave: state.wave, lane: enemy.lane, kind: enemy.kind, damage });
+    log(state, LANE_NAMES[enemy.lane] + ENEMY_NAMES[enemy.kind] + '入门，山门损失' + damage + '点');
+    enemy.hp = 0;
+    if (!state.gate) break;
+  }
+  return blockers;
+}
+
+function adjacentUnits(state: BattleState, unit: BattleUnit & { padId: number }) {
+  const pad = PADS[unit.padId];
+  return activeUnits(state).filter(other => PADS[other.padId].cells.some(cell => pad.cells.includes(cell)));
+}
+
+function unitSkill(state: BattleState, unit: BattleUnit & { padId: number }) {
+  if (unit.skillCooldown) return;
+  const { role, realm, branch } = unit.disciple;
+  const { variant, targetCell, eliteOnly, tonic } = unit.config;
+  const pad = PADS[unit.padId];
+  const visible = state.enemies.filter(enemy => enemy.hp > 0 && pad.cells.includes(enemy.cell));
+
+  if (role === 'array') {
+    const inward = pad.id === 11 ? 13 : pad.cells[pad.cells.length - 1];
+    const targets = visible.filter(enemy => CELLS[enemy.cell].next === inward && enemy.immunityTicks === 0).slice(0, realm && branch === 0 ? 4 : 3);
+    for (const enemy of targets) {
+      if (enemy.kind === 'boss') {
+        enemy.slowTicks = Math.max(enemy.slowTicks, 24);
+        enemy.immunityTicks = 24;
+      } else {
+        enemy.cell = inward;
+        enemy.progress = 0;
+        stopEnemy(state, enemy, realm >= 2 && variant ? 12 : 6);
+        if (realm && branch === 1) enemy.slowTicks = Math.max(enemy.slowTicks, 20);
+      }
+    }
+    if (targets.length) unit.skillCooldown = realm >= 2 && variant ? 75 : 60;
+  }
+
+  if (role === 'talisman') {
+    const cell = targetCell ?? pad.cells[0];
+    const target = visible.find(enemy => enemy.cell === cell && (!eliteOnly || enemy.kind !== 'mob') && (enemy.immunityTicks === 0 || enemy.castTicks));
+    if (target && stopEnemy(state, target, realm && branch === 1 ? 30 : 20)) {
+      unit.skillCooldown = (realm && branch === 0 ? 60 : 70) + (realm >= 2 && variant ? 15 : 0);
+      if (realm >= 2 && variant) enemyDamage(state, target, 25, true);
+    }
+  }
+
+  if (role === 'alchemist' && unit.tonics > 0) {
+    const allies = adjacentUnits(state, unit);
+    const target = tonic === 'rescue'
+      ? allies.filter(ally => ally.hp <= ally.maxHp * 0.65).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]
+      : visible.length || state.enemies.some(enemy => enemy.hp > 0 && allies.some(ally => PADS[ally.padId].cells.includes(enemy.cell)))
+        ? allies.find(ally => !ally.hasteTicks) : undefined;
+    if (target) {
+      if (tonic === 'rescue') target.hp = Math.min(target.maxHp, target.hp + (realm && branch === 0 ? 50 : 35));
+      else target.hasteTicks = realm && branch === 1 ? 65 : 45;
+      if (realm >= 2 && variant) {
+        target.barrier = Math.max(target.barrier, 25);
+        target.barrierTicks = Math.max(target.barrierTicks, 50);
+      }
+      unit.tonics--;
+      unit.skillCooldown = 13;
+    }
+  }
+}
+
+function unitAttacks(state: BattleState, units: ReturnType<typeof activeUnits>) {
+  for (const unit of units) {
+    const { role, realm, branch } = unit.disciple;
+    const variant = realm >= 2 && unit.config.variant === 1;
+    const pad = PADS[unit.padId];
+    const target = state.enemies.filter(enemy => enemy.hp > 0 && pad.cells.includes(enemy.cell)).sort(enemyOrder)[0];
+    if (!target || target.id !== unit.comboId) {
+      unit.combo = 0;
+      unit.comboId = target?.id ?? null;
+    }
+    if (!target || unit.cooldown) continue;
+    const baseInterval = role === 'mage' ? 20 : role === 'sword' && realm && branch === 1 ? 8 : 10;
+    const interval = baseInterval + (variant && role === 'sword' ? 1 : variant && role === 'mage' ? 3 : 0);
+    unit.cooldown = unit.hasteTicks > 0 ? Math.ceil(interval * 0.7) : interval;
+    unit.lastAttackTick = state.tick;
+    const scale = realmMultiplier(unit.disciple);
+    if (role === 'mage') {
+      const targets = new Set(pad.cells);
+      for (const cell of pad.cells) {
+        const next = CELLS[cell].next;
+        if (next === null) continue;
+        targets.add(next);
+        if (realm && branch === 0 && CELLS[next].next !== null) targets.add(CELLS[next].next!);
+      }
+      const affected = state.enemies.filter(enemy => enemy.hp > 0 && targets.has(enemy.cell));
+      for (const enemy of affected) {
+        const singleElite = realm && branch === 1 && enemy.kind !== 'mob' && affected.length === 1;
+        enemyDamage(state, enemy, (28 + (singleElite ? 10 : 0)) * scale, Boolean(variant));
+      }
+      continue;
+    }
+    if (role === 'sword' && ++unit.combo >= (realm && branch === 0 ? 2 : 3) && target.shielded) {
+      target.shielded = false;
+      log(state, unit.disciple.name + '连击破盾');
+    }
+    const damage = role === 'sword' ? 22 : role === 'body' && variant ? 10 : 14;
+    enemyDamage(state, target, damage * scale);
+    if (role === 'sword' && variant && unit.combo % 3 === 0) enemyDamage(state, target, 12, true);
+    if (role === 'body' && variant) unit.hp = Math.min(unit.maxHp, unit.hp + 4);
+  }
+}
+
+function enemyAttacks(state: BattleState, blockers: Map<number, BattleUnit>) {
+  const strikes = new Map<BattleUnit, number>();
+  for (const enemy of state.enemies) {
+    if (enemy.hp <= 0 || enemy.controlTicks) continue;
+    if (enemy.castTicks) {
+      if (--enemy.castTicks > 0) continue;
+      const target = activeUnits(state)
+        .filter(unit => PADS[unit.padId].cells.includes(enemy.cell) || PADS[unit.padId].cells.includes(CELLS[enemy.cell].next ?? -1))
+        .sort((a, b) => a.hp - b.hp)[0];
+      if (target) {
+        strikes.set(target, (strikes.get(target) ?? 0) + (enemy.kind === 'boss' ? 100 : 68));
+        log(state, ENEMY_NAMES[enemy.kind] + '拆防命中' + target.disciple.name);
+      } else if (enemy.kind === 'breaker') {
+        enemy.shielded = true;
+        log(state, LANE_NAMES[enemy.lane] + '拆防精英蓄成护盾');
+      }
+      continue;
+    }
+    const target = blockers.get(enemy.id);
+    if (!target || enemy.cooldown) continue;
+    const sturdy = target.disciple.realm >= 1 && target.disciple.branch === 1;
+    strikes.set(target, (strikes.get(target) ?? 0) + ENEMY_STATS[enemy.kind].hit * (sturdy ? 0.7 : 1));
+    enemy.cooldown = ENEMY_STATS[enemy.kind].interval;
+  }
+  return strikes;
+}
+
+function tickBattle(state: BattleState) {
+  state.tick++;
+  state.elapsedTicks++;
+  while (state.spawnIndex < state.spawns.length && state.spawns[state.spawnIndex].tick <= state.tick) {
+    const spawn = state.spawns[state.spawnIndex++];
+    const maxHp = ENEMY_STATS[spawn.kind].hp;
+    state.enemies.push({
+      id: state.spawnIndex, kind: spawn.kind, lane: spawn.lane, cell: LANES.indexOf(spawn.lane) * 4,
+      progress: 0, hp: maxHp, maxHp, shielded: spawn.kind === 'shield', castCell: spawn.castCell,
+      castDone: false, castTicks: 0, controlTicks: 0, slowTicks: 0, immunityTicks: 0, cooldown: 0, lastHitTick: -100,
+    });
+  }
+  for (const unit of activeUnits(state)) {
+    unit.cooldown = Math.max(0, unit.cooldown - 1);
+    unit.skillCooldown = Math.max(0, unit.skillCooldown - 1);
+    unit.legacyTicks = Math.max(0, unit.legacyTicks - 1);
+    unit.hasteTicks = Math.max(0, unit.hasteTicks - 1);
+    unit.barrierTicks = Math.max(0, unit.barrierTicks - 1);
+    if (!unit.barrierTicks) unit.barrier = 0;
+  }
+  const blockers = moveEnemies(state);
+  if (!state.gate) {
+    finishTick(state);
+    return;
+  }
+  const units = activeUnits(state);
+  for (const unit of units) unitSkill(state, unit);
+  const strikes = enemyAttacks(state, blockers);
+  unitAttacks(state, units);
+  for (const [unit, damage] of strikes) applyUnitDamage(state, unit, damage);
+  finishTick(state);
+}
+
+function finishTick(state: BattleState) {
+  state.enemies = state.enemies.filter(enemy => enemy.hp > 0);
+  if (!state.gate) {
+    state.phase = 'lost';
+    return;
+  }
+  if (state.enemies.length || state.spawnIndex !== state.spawns.length) return;
+  state.completedWaves = state.wave;
+  state.qi = Math.min(4, state.qi + 1);
+  for (const unit of activeUnits(state)) unit.hp = Math.min(unit.maxHp, unit.hp + 53);
+  log(state, '守过第' + state.wave + '波');
+  if (state.wave === WAVE_COUNT) {
+    state.phase = 'won';
+    return;
+  }
+  state.phase = 'prepare';
+  state.wave++;
+  state.tick = 0;
+  state.stones += 2;
+  state.moved = [];
+  state.usedSpells = [];
+}
+
+export function stepBattle(state: BattleState, ticks = 1): BattleState {
+  if (state.phase !== 'battle' || state.paused || !Number.isFinite(ticks) || ticks < 1) return state;
+  const next = mutableCopy(state);
+  for (let i = 0; i < Math.floor(ticks) && next.phase === 'battle'; i++) tickBattle(next);
+  return next;
+}
+
+export function getSpellTargets(state: BattleState, spell: Spell, target: number | string): number[] {
+  if (spell === 'guard') {
+    const unit = activeUnits(state).find(candidate => candidate.disciple.id === target);
+    return unit ? [...PADS[unit.padId].cells] : [];
+  }
+  if (typeof target !== 'number' || !Number.isInteger(target) || !CELLS[target]) return [];
+  const neighbor = CELLS[target].next ?? (target > 0 ? target - 1 : null);
+  return spell === 'mountain' && neighbor !== null ? [target, neighbor] : [target];
+}
+
+export function castSpell(state: BattleState, spell: Spell, target: number | string): BattleState {
+  if (state.phase !== 'battle' || state.paused || state.usedSpells.includes(spell) || state.qi < SPELL_COST[spell]) return state;
+  const targets = getSpellTargets(state, spell, target);
+  if (!targets.length) return state;
+  const next = mutableCopy(state);
+  next.qi -= SPELL_COST[spell];
+  next.usedSpells = [...next.usedSpells, spell];
+  if (spell === 'guard') {
+    const unit = next.units.find(candidate => candidate.disciple.id === target)!;
+    unit.barrier = Math.max(unit.barrier, 80);
+    unit.barrierTicks = Math.max(unit.barrierTicks, 60);
+    log(next, '护法庇护' + unit.disciple.name);
+  } else {
+    const enemies = next.enemies.filter(enemy => targets.includes(enemy.cell));
+    for (const enemy of enemies) {
+      if (spell === 'sword') enemyDamage(next, enemy, 120, true);
+      else stopEnemy(next, enemy, 30, true);
+    }
+    log(next, (spell === 'sword' ? '御剑' : '镇山') + '命中' + enemies.length + '名敌人');
+    finishTick(next);
+  }
+  return next;
+}
+
+export function castLegacy(state: BattleState, discipleId: string): BattleState {
+  const unit = activeUnits(state).find(candidate => candidate.disciple.id === discipleId);
+  if (state.phase !== 'battle' || state.paused || state.legacyUsed || unit?.disciple.realm !== 4) return state;
+  const next = mutableCopy(state);
+  const caster = activeUnits(next).find(candidate => candidate.disciple.id === discipleId)!;
+  const targets = next.enemies.filter(enemy => PADS[caster.padId].cells.includes(enemy.cell)).sort(enemyOrder);
+  next.legacyUsed = true;
+  switch (caster.disciple.role) {
+    case 'sword':
+      if (targets[0]) {
+        targets[0].shielded = false;
+        enemyDamage(next, targets[0], 150, true);
+      }
+      break;
+    case 'mage':
+      for (const enemy of targets) enemyDamage(next, enemy, 95, true);
+      break;
+    case 'body':
+      caster.legacyTicks = 40;
+      break;
+    case 'array':
+      for (const enemy of targets) stopEnemy(next, enemy, 40, true);
+      break;
+    case 'talisman':
+      for (const enemy of targets) {
+        stopEnemy(next, enemy, 30, true);
+        enemyDamage(next, enemy, 35, true);
+      }
+      break;
+    case 'alchemist':
+      for (const ally of adjacentUnits(next, caster)) {
+        ally.hp = Math.min(ally.maxHp, ally.hp + 60);
+        ally.barrier = Math.max(ally.barrier, 60);
+        ally.barrierTicks = Math.max(ally.barrierTicks, 60);
+      }
+      break;
+  }
+  log(next, caster.disciple.name + '发动传承术');
+  finishTick(next);
+  return next;
+}

@@ -1,0 +1,47 @@
+.sect-map {
+  margin: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #566c5c;
+  border-radius: 14px;
+  background-color: #c8d2ae;
+  background-size: cover;
+  background-position: center 56%;
+  box-shadow: inset 0 0 40px #2a35281f;
+}
+.sect-map::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, #e1dac055, #f6ead265 70%, #ebe4b51a);
+  pointer-events: none;
+}
+.sect-map svg { display: block; width: 100%; height: auto; position: relative; }
+.sect-map svg text { user-select: none; pointer-events: none; }
+.sect-map .sect-map-control { cursor: pointer; outline: none; }
+.sect-map .sect-map-control:focus-visible .focus-ring,
+.sect-map .sect-map-control:hover .focus-ring { stroke: #fffbdd; opacity: 1; }
+.sect-map .focus-ring { fill: none; stroke: transparent; stroke-width: 3; }
+.sect-map .sect-map-seal {
+  font-family: "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+  font-weight: 800;
+  text-anchor: middle;
+}
+.sect-map .sect-map-label {
+  fill: #253931; stroke: #fcf0cc; stroke-width: 4; paint-order: stroke;
+  font: 700 13px "PingFang SC", sans-serif; text-anchor: middle;
+}
+.sect-map .sect-map-enemy { transition: transform 100ms linear; pointer-events: none; }
+.sect-map .sect-map-veil { pointer-events: none; }
+.sect-map .sect-map-cast { stroke-width:3; stroke:#faf6bd; paint-order:stroke; }
+@media (prefers-reduced-motion: reduce) {
+  .sect-map .sect-map-enemy { transition: none; }
+}
+@media (max-width: 600px) {
+  .sect-map .sect-map-control text { font-size: 22px; }
+  .sect-map .sect-map-entry rect { x: -25px; width: 50px; height: 26px; }
+  .sect-map .sect-map-entry text, .sect-map .sect-map-gate text { font-size: 21px; }
+  .sect-map .sect-pad-hit { x: -34px; y: -32px; width: 68px; height: 64px; }
+  .sect-map .sect-cell-hit { r: 38px; }
+}
