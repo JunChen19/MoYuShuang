@@ -2,7 +2,9 @@ import type { CSSProperties, KeyboardEvent } from 'react'
 import { ROLE_INFO } from './model'
 import type { Role } from './model'
 import type { BattleEffect, BattleEffectPoint, BattleEnemy, BattleState, BattleUnit } from './combat'
-import { CELLS, PADS, ENEMY_NAMES, LANE_NAMES, makeWave } from './combat-data'
+import { CELLS, PADS, ENEMY_NAMES, LANE_NAMES } from './combat-data'
+import { getPreview, getSkillCells } from './combat'
+import { ARRAY_DAMAGE_BONUS, getArrayAuras, HASTE_INTERVAL_FACTOR, MARK_DAMAGE_BONUS } from './support'
 import './battlefield.css'
 
 type Props = {
@@ -15,6 +17,7 @@ type Props = {
   previewCells?: readonly number[]
   targetMode?: 'cell' | 'unit' | null
   selectedCell?: number | null
+  showSupportCoverage?: boolean
 }
 
 type Point = { x: number; y: number }
@@ -32,8 +35,45 @@ const roles: Record<Role, { mark: string; color: string }> = {
 const spellColors: Partial<Record<BattleEffect['kind'], string>> = {
   sword: '#a7edff', mountain: '#ffe2a0', guard: '#80f1ff', legacy: '#fff1aa',
   'enemy-attack': '#ff946f', 'enemy-cast': '#ff946f',
+  mark: '#ffa9dd', haste: '#c4c8ff', rescue: '#ffec9c',
 }
-const enemyHeight = { mob: 51, shield: 64, breaker: 67, boss: 85 }
+const enemyHeight = { mob: 51, shield: 64, breaker: 67, boss: 85, runner: 55, warden: 72, siege: 82 }
+const enemyWidth = { mob: 94, shield: 94, breaker: 94, boss: 94, runner: 81, warden: 98, siege: 116 }
+const enemyBarWidth = { mob: 27, shield: 35, breaker: 35, boss: 47, runner: 28, warden: 38, siege: 45 }
+
+const supportLegend = [
+  ['array', '阵', `增幅阵 · 覆盖友方普攻伤害 +${ARRAY_DAMAGE_BONUS * 100}% 起`],
+  ['mark', '破', `破抗印 · 受伤 +${MARK_DAMAGE_BONUS * 100}% 起，削弱护盾和镇符卫法抗`],
+  ['haste', '速', `提速丹 · 普攻间隔 −${Math.round((1 - HASTE_INTERVAL_FACTOR) * 100)}%`],
+  ['rescue', '救', '救急丹 · 自动治疗低血量友方'],
+] as const
+
+export function SupportLegend({ showCoverage, onCoverageChange }: {
+  showCoverage: boolean
+  onCoverageChange: (show: boolean) => void
+}) {
+  return <div className="sect-support-legend" aria-label="辅助效果图例">
+    <div className="sect-support-legend-items">
+      {supportLegend.map(([kind, mark, label]) => <span key={kind}>
+        <b className="sect-support-key" data-support={kind} aria-hidden="true">{mark}</b>{label}
+      </span>)}
+    </div>
+    <label><input type="checkbox" checked={showCoverage} onChange={event => onCoverageChange(event.target.checked)} />显示辅助覆盖</label>
+  </div>
+}
+
+function SupportBadge({ kind, x, y }: { kind: typeof supportLegend[number][0]; x: number; y: number }) {
+  const entry = supportLegend.find(entry => entry[0] === kind)!
+  return <g className="sect-support-badge" data-support={kind} transform={`translate(${x},${y})`}>
+    <title>{entry[2]}</title>
+    {kind === 'mark' ? <path d="M0 -9 9 0 0 9 -9 0 Z" />
+      : kind === 'haste' ? <path d="M-10 -7 H5 L10 0 5 7 H-10 L-5 0Z" />
+        : kind === 'array' ? <path d="M-6 -8 H6 L10 0 6 8 H-6 L-10 0Z" />
+          : <rect x="-9" y="-8" width="18" height="16" rx="4" />}
+    <text y="3.5">{entry[1]}</text>
+  </g>
+}
+
 const routes = [0, 4, 8].map(start => [start, start + 1, start + 2, start + 3, 12])
 const paths = [...routes.map(ids => ids.map(id => CELLS[id])), [CELLS[12], CELLS[13], CELLS[14], gate]]
 const lanes = ['北路', '中路', '南路']
@@ -150,25 +190,29 @@ function DiscipleFigure({ unit, casting, hit, targetRight }: { unit: BattleUnit;
 
 function EnemyFigure({ enemy, point, tick, striking }: { enemy: BattleEnemy; point: Point; tick: number; striking: boolean }) {
   const height = enemyHeight[enemy.kind]
-  const barWidth = enemy.kind === 'boss' ? 47 : enemy.kind === 'mob' ? 27 : 35
+  const barWidth = enemyBarWidth[enemy.kind]
+  const width = enemyWidth[enemy.kind]
+  const marked = (enemy.markTicks ?? 0) > 0
   const hit = tick - enemy.lastHitTick < 2
   const controlled = enemy.controlTicks > 0
   const casting = enemy.castTicks > 0
   return <g className="sect-actor sect-map-enemy" style={{ transform: `translate(${point.x}px,${point.y}px)` }}
-    data-hit={hit} data-casting={casting} data-controlled={controlled} aria-label={ENEMY_NAMES[enemy.kind]}>
+    data-hit={hit} data-casting={casting} data-controlled={controlled} aria-label={ENEMY_NAMES[enemy.kind] + (marked ? '，破抗印' : '')}>
     <ellipse rx={barWidth * .48} ry="5" fill="#152a24" opacity=".55" />
+    {marked && <path className="sect-support-mark-ring" d={`M0 -8 ${barWidth * .65} 0 0 8 ${-barWidth * .65} 0Z`} />}
     {controlled && <ellipse className="sect-enemy-controlled" rx={barWidth * .57} ry="7" />}
     {casting && <ellipse className="sect-enemy-cast-ring" rx={barWidth * .7} ry="9" />}
     <g className="sect-enemy-pose" data-moving={!controlled && !casting && !striking}
       style={{ animationDelay: -(enemy.id % 7) * 89 + 'ms' }}>
       <image className="sect-enemy-art" href={art + enemy.kind + '.webp'} opacity={casting || striking ? 0 : 1}
-        x="-47" y={-height} width="94" height={height} preserveAspectRatio="xMidYMax meet" />
+        x={-width / 2} y={-height} width={width} height={height} preserveAspectRatio="xMidYMax meet" />
       <image className="sect-enemy-art" href={art + enemy.kind + '-action.webp'} opacity={casting || striking ? 1 : 0}
-        x="-50" y={-height} width="100" height={height} preserveAspectRatio="xMidYMax meet" />
+        x={-(width + 6) / 2} y={-height} width={width + 6} height={height} preserveAspectRatio="xMidYMax meet" />
     </g>
     {enemy.shielded && <path className="sect-enemy-shield" d={`M-19 -5 Q-31 ${-height * .43} -13 ${-height * .75}`} />}
     <HealthBar hp={enemy.hp} maxHp={enemy.maxHp} y={-height - 7} width={barWidth} enemy />
-    {casting && <g className="sect-enemy-alarm" transform={`translate(${barWidth / 2 + 9},${-height + 2})`}>
+    {marked && <SupportBadge kind="mark" x={-barWidth / 2 - 10} y={-height - 5} />}
+    {casting && <g className="sect-enemy-alarm"  transform={`translate(${barWidth / 2 + 9},${-height + 2})`}>
       <path d="M0 -10 9 6 H-9Z" />
       <text y="4" className="sect-map-seal">!</text>
     </g>}
@@ -223,6 +267,13 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
         <path className="sect-fx-stroke" d="M-21 0 0 -8 21 0 0 8Z M-15 0 H15 M0 -5 V5" />
       </g>
     </>}
+    {(kind === 'mark' || kind === 'haste' || kind === 'rescue') && <>
+      <path className="sect-support-cast" d={arc} />
+      <g transform={`translate(${position(to)})`}>
+        <SupportBadge kind={kind} x={0} y={-35} />
+        {effect.healing !== undefined && <text y="-22" className="sect-fx-damage sect-support-heal">+{Math.round(effect.healing)}</text>}
+      </g>
+    </>}
     {(kind === 'enemy-attack' || kind === 'enemy-cast') && <>
       <path className="sect-fx-trail" d={arc} pathLength="1" />
       <g transform={`translate(${position(to)})`}>
@@ -239,9 +290,32 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
   </g>
 }
 
-export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selectedCell, highlightedCells = [], previewCells = [], targetMode }: Props) {
-  const hints = state.phase === 'prepare' && state.wave <= 2 ? makeWave(state.seed, state.wave)?.hintPads ?? [] : []
-  const units = new Map(state.units.filter(unit => unit.hp > 0 && unit.padId !== null).map(unit => [unit.padId, unit]))
+function SupportLink({ from, to, kind }: { from: Point; to: Point; kind: 'array' | 'haste' }) {
+  const bend = kind === 'array' ? -22 : 22
+  return <g className="sect-support-link" data-support={kind}>
+    <path d={`M${position(from)} Q${(from.x + to.x) / 2} ${(from.y + to.y) / 2 + bend} ${position(to)}`} />
+    <ellipse cx={to.x} cy={to.y} rx={kind === 'array' ? 27 : 31} ry={kind === 'array' ? 10 : 13} />
+  </g>
+}
+
+export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selectedCell, highlightedCells = [], previewCells = [], targetMode, showSupportCoverage = true }: Props) {
+  const hints = state.phase === 'prepare' && state.wave <= 2 ? getPreview(state)?.hintPads ?? [] : []
+  const units = new Map<number, BattleUnit>()
+  for (const unit of state.units) {
+    if (unit.hp > 0 && unit.padId !== null) units.set(unit.padId, unit)
+  }
+  const auras = getArrayAuras(state.stageId ? state.units : [])
+  const supportUnit = selectedPad == null ? undefined : units.get(selectedPad)
+  const supportRole = supportUnit?.disciple.role
+  const supportCells = state.stageId && showSupportCoverage && supportUnit &&
+    (supportRole === 'array' || supportRole === 'talisman' || supportRole === 'alchemist')
+    ? getSkillCells(supportUnit).filter(cell => supportRole !== 'talisman' ||
+        supportUnit.config.targetCell === null || supportUnit.config.targetCell === cell)
+    : []
+  const coverageKind = supportRole === 'talisman' ? 'mark' : supportRole === 'alchemist' ? supportUnit?.config.tonic : 'array'
+  const mapArt = state.stageId === 'marsh' ? 'battlefield-marsh.webp'
+    : state.stageId === 'citadel' ? 'battlefield-citadel.webp' : 'battlefield.webp'
+  const trunkName = state.stageId === 'marsh' ? '渡口栈道' : state.stageId === 'citadel' ? '关城大道' : '归山道'
   const enemies = state.enemies.map(enemy => ({ enemy, point: enemyPosition(enemy) }))
   const figures = [
     ...PADS.flatMap(p => {
@@ -266,7 +340,7 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
     const previewed = previewCells.includes(c.id)
     const marked = highlightedCells.includes(c.id) || previewed || selected
     return <g key={c.id} transform={`translate(${position(project(c))})`} role={cellControls ? 'button' : undefined}
-      tabIndex={cellControls ? 0 : undefined} aria-label={cellControls ? LANE_NAMES[c.lane] + '第' + (c.id >= 12 ? c.id - 11 : c.id % 4 + 1) + '格' : undefined}
+      tabIndex={cellControls ? 0 : undefined} aria-label={cellControls ? (c.lane === 'trunk' ? trunkName : LANE_NAMES[c.lane]) + '第' + (c.id >= 12 ? c.id - 11 : c.id % 4 + 1) + '格' : undefined}
       aria-pressed={cellControls ? selected : undefined} aria-hidden={!cellControls}
       className={cellControls ? 'sect-map-control' : undefined} onKeyDown={e => cellControls && activate(e, () => onCell(c.id))}
       onClick={() => cellControls && onCell(c.id)}>
@@ -276,8 +350,8 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
     </g>
   })
 
-  return <figure className="sect-map" data-paused={state.paused} style={{ backgroundImage: `url("${art}battlefield.webp")` }}>
-    <svg viewBox="0 0 720 410" role="group" aria-label="守山战场，北中南三路在归山道汇合">
+  return <figure className="sect-map" data-paused={state.paused} style={{ backgroundImage: `url("${art + mapArt}")` }}>
+    <svg viewBox="0 0 720 410" role="group" aria-label={`战场，北中南三路在${trunkName}汇合`}>
       <defs>
         <pattern id="sect-stone-texture" patternUnits="userSpaceOnUse" width="88" height="88">
           <image href={art + 'tiles.webp'} width="88" height="88" preserveAspectRatio="none" />
@@ -299,7 +373,7 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
         <path d="M-23 -10 H18 L24 0 18 10 H-23 L-27 0Z" />
         <text className="sect-map-seal" y="4">{lanes[i]}</text>
       </g>)}
-      <text x="510" y="244" className="sect-map-label sect-trunk-label" aria-hidden="true">归山道</text>
+      <text x="510" y="244" className="sect-map-label sect-trunk-label" aria-hidden="true">{trunkName}</text>
       <ShrineGate />
       {!cellControls && roadTiles}
       <g aria-hidden="true" pointerEvents="none">
@@ -307,6 +381,20 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
           <PadStone selected={selectedPad === p.id} hinted={hints.includes(p.id)} occupied={units.has(p.id)} id={p.id} />
         </g>)}
       </g>
+      {state.stageId && showSupportCoverage && <g className="sect-support-map" aria-hidden="true" pointerEvents="none">
+        {supportCells.map(id => <ellipse key={id} className="sect-support-coverage" data-support={coverageKind}
+          cx={project(CELLS[id]).x} cy={project(CELLS[id]).y} rx="22" ry="10" />)}
+        {[...units].map(([id, unit]) => {
+          const point = project(PADS[id])
+          const sourcePad = auras.get(unit)?.source.padId
+          const hastePad = unit.hasteTicks ? unit.hasteSourcePad : undefined
+          return <g key={id}>
+            {sourcePad != null && <SupportLink from={project(PADS[sourcePad])} to={point} kind="array" />}
+            {hastePad != null && hastePad !== id && units.has(hastePad) &&
+              <SupportLink from={project(PADS[hastePad])} to={point} kind="haste" />}
+          </g>
+        })}
+      </g>}
       <g pointerEvents="none">
         {figures.map(figure => 'enemy' in figure
           ? <EnemyFigure key={figure.key} enemy={figure.enemy} point={figure.point} tick={state.tick} striking={strikingEnemies.has(figure.enemy.id)} />
@@ -314,6 +402,11 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
             <DiscipleFigure unit={figure.unit} targetRight={castPads.get(figure.padId) ?? false}
               casting={inBattle && (castPads.has(figure.padId) || state.tick - figure.unit.lastAttackTick < 4)}
               hit={inBattle && state.tick - figure.unit.lastHitTick < 2} />
+            {state.stageId && <>
+              {auras.has(figure.unit) && <SupportBadge kind="array" x={-16} y={-58} />}
+              {inBattle && figure.unit.hasteTicks > 0 && <SupportBadge kind="haste" x={7} y={-58} />}
+              {inBattle && (figure.unit.rescueTicks ?? 0) > 0 && <SupportBadge kind="rescue" x={29} y={-58} />}
+            </>}
           </g>)}
       </g>
       {cellControls && roadTiles}
@@ -326,7 +419,8 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
         if (!active) return null
         return <g key={p.id} transform={`translate(${position(project(p))})`} role="button" tabIndex={0}
           aria-pressed={selectedPad === p.id}
-          aria-label={'阵台' + (p.id + 1) + (unit ? '，' + unit.disciple.name + '，' + ROLE_INFO[unit.disciple.role].name : '，空位')}
+          aria-label={'阵台' + (p.id + 1) + (unit ? '，' + unit.disciple.name + '，' + ROLE_INFO[unit.disciple.role].name +
+            (auras.has(unit) ? '，增幅阵' : '') + (state.stageId && unit.hasteTicks > 0 ? '，提速丹' : '') : '，空位')}
           className="sect-map-control" onKeyDown={e => activate(e, () => onPad(p.id))} onClick={() => onPad(p.id)}>
           <ellipse rx="27" ry="14" className="focus-ring" />
           <ellipse className="sect-pad-hit" cy="0" rx="27" ry="18" fill="transparent" />

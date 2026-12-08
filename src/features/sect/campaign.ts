@@ -1,0 +1,53 @@
+import type { Lane } from './combat-data.ts';
+
+export const DEFAULT_STAGE_ID = 'mountain';
+export type StageId = typeof DEFAULT_STAGE_ID | 'marsh' | 'citadel';
+
+export interface Stage {
+  id: StageId;
+  name: string;
+  description: string;
+  routeRule: string;
+  waveCount: number;
+  clearMaterials: number;
+  partialMaterials: number;
+  startingStones: number;
+}
+
+export const STAGES: readonly Stage[] = [
+  {
+    id: 'mountain', name: '青岚山门', description: '游寇与拆防精英轮番试探，适合初立宗门。',
+    routeRule: '三路等速，汇入归山道。', waveCount: 8, clearMaterials: 6, partialMaterials: 3, startingStones: 6,
+  },
+  {
+    id: 'marsh', name: '暮潮泽', description: '哨探沿浅滩抢渡，镇符卫掩护后队。',
+    routeRule: '北路深泥使敌人减速 20%，南路浅滩使敌人加速 15%。',
+    waveCount: 12, clearMaterials: 9, partialMaterials: 5, startingStones: 8,
+  },
+  {
+    id: 'citadel', name: '赤霄关', description: '破阵兽冲过防线，三路重兵在关前交锋。',
+    routeRule: '归山道为下坡，敌人在归山道加速 18%。',
+    waveCount: 15, clearMaterials: 12, partialMaterials: 7, startingStones: 9,
+  },
+];
+
+export function isStageId(value: unknown): value is StageId {
+  return STAGES.some(stage => stage.id === value);
+}
+
+export function getStage(stageId?: StageId): Stage {
+  return STAGES.find(stage => stage.id === stageId) ?? STAGES[0];
+}
+
+export function getStageSpeed(stageId: StageId | undefined, lane: Lane | 'trunk'): number {
+  if (stageId === 'marsh' && lane === 'north') return 0.8;
+  if (stageId === 'marsh' && lane === 'south') return 1.15;
+  if (stageId === 'citadel' && lane === 'trunk') return 1.18;
+  return 1;
+}
+
+export function getCampaignMaterials(stageId: StageId, won: boolean, completedWaves: number, gateHp: number): number {
+  const stage = getStage(stageId);
+  if (won) return stage.clearMaterials + (gateHp === 8 ? 2 : gateHp >= 5 ? 1 : 0);
+  return Math.min(stage.partialMaterials, Math.floor(stage.partialMaterials * completedWaves / (stage.waveCount - 1)));
+}

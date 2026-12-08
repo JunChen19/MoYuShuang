@@ -186,3 +186,21 @@ test('unknown versions and malformed drafts preserve the original stored bytes',
     assert.equal(entries.get(key), invalid)
   }
 })
+
+test('campaign settlement follows the saved stage and final gate and survives reload', async () => {
+  let save = await found()
+  for (const [stageId, total, gate, expected] of [['mountain', 8, 8, 8], ['marsh', 12, 6, 10], ['citadel', 15, 1, 12]]) {
+    const battle = { id: stageId, seed: 73, snapshot: { stageId, phase: 'prepare', completedWaves: 0, gate: 8 } }
+    const balance = save.materials
+    save = await applySect(null, save.revision, { type: 'begin', battle })
+    const claim = { type: 'settle', battleId: stageId, won: true, completedWaves: total }
+    assert.equal((await applySectChange(null, save.revision, claim)).accepted, false)
+    save = await applySect(null, save.revision, { type: 'snapshot', battleId: stageId,
+      snapshot: { stageId, phase: 'won', completedWaves: total, gate } })
+    save = await applySect(null, save.revision, claim)
+    assert.equal(save.materials, balance + expected)
+    assert.equal(save.lastResult.materials, expected)
+    assert.deepEqual(await loadSect(), save)
+    assert.equal((await applySectChange(null, save.revision, claim)).accepted, false)
+  }
+})

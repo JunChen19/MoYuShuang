@@ -1,5 +1,6 @@
 import { ArrowRight, Coins, Flame, Leaf, Mountain, Plus, RefreshCw, ScrollText, Shield, Sparkles, Swords, WandSparkles } from 'lucide-react'
 import { useState } from 'react'
+import { DEFAULT_STAGE_ID, STAGES, getStage, type StageId } from './campaign'
 import { getUpgradeLevel, UPGRADE_TYPES, type BattleState } from './combat'
 import { ENEMY_NAMES, LANE_NAMES, makeWave } from './combat-data'
 import { BREAKTHROUGH_COSTS, EXPANSION_COST, MAX_SEATS, REALM_NAMES, RECRUIT_COST, ROLE_INFO, type Disciple, type SectAction, type SectSave, type Seat } from './model'
@@ -31,10 +32,12 @@ type HallProps = {
   save: SectSave<BattleState>
   busy: boolean
   onAction: (action: SectAction<BattleState>) => void
-  onBegin: () => void
+  onBegin: (stageId: StageId) => void
 }
 
 export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
+  const [stageId, setStageId] = useState<StageId>(DEFAULT_STAGE_ID)
+  const stage = getStage(stageId)
   const firstSeat = save.seats.slice(0, 3).find(seat => !seat.disciple)
   const [chosenSeatId, openSeat] = useState<number | null>(null)
   const [study, setStudy] = useState<string | null>(null)
@@ -45,18 +48,16 @@ export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
   return <div className="sect-hall">
     <header className="sect-hall-cover" style={{ backgroundImage: 'url("' + hallArtwork + '")' }}>
       <div className="sect-cover-content">
-        <p className="sect-cover-location"><Mountain size={17} aria-hidden="true" /> {firstSeat ? '开山收徒' : '归山道'}</p>
+        <p className="sect-cover-location"><Mountain size={17} aria-hidden="true" /> {firstSeat ? '开山收徒' : stage.name}</p>
         <h1>山门守阵</h1>
         <p>{firstSeat
-          ? '选三名弟子，守八波来敌。每席可重抽一次。'
-          : '可预览本波和下一波的敌情。'}</p>
-        {firstSeat && openingGroup
-          ? <div className="sect-cover-preview">
-              <span>首波敌情</span>
-              <strong>{openingGroup.count} 名{ENEMY_NAMES[openingGroup.kind]}</strong>
-              <span>自{LANE_NAMES[openingGroup.lane]}来犯</span>
-            </div>
-          : !firstSeat && <button type="button" className="sect-button sect-button-gold" onClick={onBegin} disabled={busy}><Swords size={17} aria-hidden="true" /> 前往备战 <ArrowRight size={16} aria-hidden="true" /></button>}
+          ? '先收三名弟子，再选一处山关出战。每席可重抽一次。'
+          : stage.description}</p>
+        {firstSeat && openingGroup && <div className="sect-cover-preview">
+          <span>青岚首波</span>
+          <strong>{openingGroup.count} 名{ENEMY_NAMES[openingGroup.kind]}</strong>
+          <span>自{LANE_NAMES[openingGroup.lane]}来犯</span>
+        </div>}
       </div>
       <div className="sect-meters" role="group" aria-label="宗门资源">
         <span><ScrollText size={15} aria-hidden="true" /> 名册 <b>{ready.length}/{save.seats.length}</b></span>
@@ -64,6 +65,21 @@ export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
       </div>
     </header>
 
+    {!firstSeat && <section className="sect-panel sect-routes" aria-label="选择关卡">
+      <h2>选择关卡</h2>
+      <div className="sect-route-options">
+        {STAGES.map(route => <button type="button" key={route.id} aria-pressed={stageId === route.id}
+          className="sect-route-card" onClick={() => setStageId(route.id)}>
+          <img alt="" src={artRoot + (route.id === 'mountain' ? 'battlefield' : 'battlefield-' + route.id) + '.webp'} />
+          <span><strong>{route.name}</strong><b>{route.waveCount} 波</b></span>
+          <small>{route.routeRule}</small>
+          <small>通关 {route.clearMaterials}～{route.clearMaterials + 2} 份材料</small>
+        </button>)}
+      </div>
+      <button type="button" className="sect-button sect-button-gold" onClick={() => onBegin(stageId)} disabled={busy}>
+        <Swords size={17} aria-hidden="true" /> 前往备战 <ArrowRight size={16} aria-hidden="true" />
+      </button>
+    </section>}
     {firstSeat && <Recruitment key={firstSeat.id} seat={firstSeat} free balance={save.materials} busy={busy} onAction={onAction} />}
     {(ready.length > 0 || !firstSeat) && <section className="sect-panel sect-roster">
       <div className="sect-section-title">
@@ -160,15 +176,19 @@ export function SectResult({ report, materials, balance, claimed, busy, onReturn
 }) {
   const upgrades = report.units.reduce((total, unit) => total + UPGRADE_TYPES.reduce((levels, type) => levels + getUpgradeLevel(unit, type), 0), 0)
   const won = report.phase === 'won'
+  const stage = getStage(report.stageId)
   const nextBalance = balance + (claimed ? 0 : materials)
   return <section className="sect-panel sect-result" data-outcome={won ? 'won' : 'lost'} style={{ backgroundImage: 'linear-gradient(#09161276, #091612 58%), url("' + hallArtwork + '")' }}>
     <div className="sect-result-head">
       <div className="sect-seal"><Mountain size={27} aria-hidden="true" /></div>
       <h1>{won ? '山门无恙' : '山门失守'}</h1>
-      <p>守完 {report.completedWaves} 波 · 山门余 {report.gate} 点耐久</p>
+      <p>{report.stageId ? stage.name : '归山道'} · 守完 {report.completedWaves}/{stage.waveCount} 波 · 山门余 {report.gate} 点耐久</p>
       {report.kills !== undefined && <p>击败 {report.kills} 敌 · 临阵强化 {upgrades} 次</p>}
     </div>
     <div className="sect-reward"><Coins size={20} aria-hidden="true" /><strong>历练材料 +{materials}</strong><span>{claimed ? '已领取 · ' : '领取后 · '}{nextBalance} 份</span></div>
+    {report.stageId && <p className="sect-note">{won
+      ? '通关 ' + stage.clearMaterials + ' 份 · 山门耐久奖励 ' + (materials - stage.clearMaterials) + ' 份'
+      : '失守按已守波数结算，本关败局最多可得 ' + stage.partialMaterials + ' 份。'}</p>}
     <div className="sect-result-columns">
       <div><h3>失守路线</h3>{report.leaks.length === 0 ? <p>无敌人入门</p> : <ul>{report.leaks.map((leak, index) =>
         <li key={index}>第 {leak.wave} 波 · {LANE_NAMES[leak.lane]} · {ENEMY_NAMES[leak.kind]} −{leak.damage} 耐久</li>)}</ul>}</div>

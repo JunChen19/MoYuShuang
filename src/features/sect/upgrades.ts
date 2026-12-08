@@ -30,7 +30,7 @@ export const powerMultiplier = (level: number) => 1 + POWER_PER_LEVEL * level;
 export const healthMultiplier = (level: number) => 1 + HEALTH_PER_LEVEL * level;
 export const damageTakenMultiplier = (level: number) => 1 - DEFENSE_PER_LEVEL * level;
 
-export function getUpgradeDescription(type: UpgradeType, level: number, role?: Disciple['role']): string {
+export function getUpgradeDescription(type: UpgradeType, level: number, role?: Disciple['role'], campaign = false): string {
   const rank = validLevel(level);
   const powerPercent = Math.round(POWER_PER_LEVEL * rank * 100);
   switch (type) {
@@ -39,8 +39,8 @@ export function getUpgradeDescription(type: UpgradeType, level: number, role?: D
     case 'range': return `沿道路扩展 ${rank} 层射界`;
     case 'support':
       switch (role) {
-        case 'array': return `聚怪目标上限 +${rank}，控制时长 +${powerPercent}%`;
-        case 'talisman': return `定敌时长与符伤 +${powerPercent}%`;
+        case 'array': return `聚怪目标上限 +${rank}，控制时长${campaign ? '与阵法增伤效果' : ''} +${powerPercent}%`;
+        case 'talisman': return campaign ? `破抗印易伤、持续时间与符伤 +${powerPercent}%` : `定敌时长与符伤 +${powerPercent}%`;
         case 'alchemist': return `治疗量、药盾与药效时长 +${powerPercent}%`;
         default: return `辅助技能强度 +${powerPercent}%`;
       }

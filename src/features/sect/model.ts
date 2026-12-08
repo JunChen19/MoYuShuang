@@ -1,3 +1,5 @@
+import { getCampaignMaterials, getStage, isStageId } from './campaign.ts'
+
 export type Role = 'sword' | 'mage' | 'body' | 'array' | 'talisman' | 'alchemist'
 export type Branch = 0 | 1
 
@@ -14,9 +16,9 @@ export const ROLE_INFO = {
   sword: { name: '剑修', description: '持续单体输出，连续三剑可破盾。', branches: ['破锋 · 两次连击即可破盾', '追袭 · 缩短普攻间隔'] },
   mage: { name: '法修', description: '攻击覆盖格，并波及后一格。', branches: ['余焰 · 余波多延伸一格', '破邪 · 单独命中精英时附加伤害'] },
   body: { name: '体修', description: '阻挡敌人并承受攻击。', branches: ['留位 · 保留一个精英阻挡位', '坚守 · 降低被阻挡敌人的普攻伤害'] },
-  array: { name: '阵法师', description: '把外格敌人聚向内格，对首领减速。', branches: ['聚众 · 每次最多聚四敌', '缓行 · 聚怪后短暂减速'] },
-  talisman: { name: '符修', description: '绊住敌人并打断读条，可选择仅触发精英。', branches: ['急符 · 备符少一秒', '久缚 · 绊足多一秒'] },
-  alchemist: { name: '炼丹师', description: '按备战设置自动发放战丹。', branches: ['厚药 · 救急丹多回复生命', '续劲 · 提速丹持续更久'] },
+  array: { name: '阵法师', description: '聚怪并减速首领，新关卡中为覆盖友方提升普攻伤害。', branches: ['聚众 · 每次最多聚四敌', '缓行 · 聚怪后短暂减速'] },
+  talisman: { name: '符修', description: '打断读条，新关卡中施加破抗印，削弱敌方护盾并令敌人承受更多伤害。', branches: ['急符 · 更快备符', '久缚 · 控制或破抗印持续更久'] },
+  alchemist: { name: '炼丹师', description: '按备战设置为覆盖友方派发救急丹或提速丹。', branches: ['厚药 · 救急丹多回复生命', '续劲 · 提速丹持续更久'] },
 } as const satisfies Record<Role, { name: string; description: string; branches: readonly [string, string] }>
 
 export const REALM_NAMES = ['炼气', '筑基', '结丹', '元婴', '化神'] as const
@@ -127,19 +129,34 @@ function isBattle(value: unknown): boolean {
     && value.snapshot !== undefined && value.snapshot !== null
 }
 
-function isOutcome(won: unknown, completedWaves: unknown): completedWaves is number {
+function stageOf(report: unknown) {
+  return isRecord(report) ? report.stageId : undefined
+}
+
+function isOutcome(won: unknown, completedWaves: unknown, report: unknown): completedWaves is number {
+  const stageId = stageOf(report)
+  if (stageId !== undefined) {
+    if (!isStageId(stageId) || !isRecord(report) || report.completedWaves !== completedWaves) return false
+    const total = getStage(stageId).waveCount
+    return won === true
+      ? report.phase === 'won' && completedWaves === total && isInteger(report.gate, 1, 8)
+      : won === false && report.phase === 'lost' && report.gate === 0 && isInteger(completedWaves, 0, total - 1)
+  }
   return won === true
     ? completedWaves === WAVE_COUNT
     : won === false && isInteger(completedWaves, 0, WAVE_COUNT - 1)
 }
 
-export function battleMaterials(won: boolean, completedWaves: number) {
+export function battleMaterials(won: boolean, completedWaves: number, report?: unknown) {
+  if (isRecord(report) && isStageId(report.stageId) && isInteger(report.gate, 0, 8)) {
+    return getCampaignMaterials(report.stageId, won, completedWaves, report.gate)
+  }
   return won ? 6 : Math.min(3, Math.floor(completedWaves / 2))
 }
 
 function isResult(value: unknown): boolean {
-  return isRecord(value) && isId(value.battleId) && isOutcome(value.won, value.completedWaves)
-    && value.materials === battleMaterials(value.won === true, value.completedWaves)
+  return isRecord(value) && isId(value.battleId) && isOutcome(value.won, value.completedWaves, value.report)
+    && value.materials === battleMaterials(value.won === true, value.completedWaves, value.report)
     && value.report !== undefined && value.report !== null
 }
 
@@ -260,11 +277,14 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
       if (!founded || save.battle || !isBattle(action.battle) || save.settledBattleIds.includes(action.battle.id)) return save
       return { ...save, battle: action.battle }
     case 'snapshot':
-      if (save.battle?.id !== action.battleId || action.snapshot == null) return save
+      if (save.battle?.id !== action.battleId || action.snapshot == null || stageOf(action.snapshot) !== stageOf(save.battle.snapshot)) return save
       return { ...save, battle: { ...save.battle, snapshot: action.snapshot } }
     case 'settle': {
-      if (save.battle?.id !== action.battleId || !isOutcome(action.won, action.completedWaves)) return save
-      const materials = battleMaterials(action.won, action.completedWaves)
+      if (save.battle?.id !== action.battleId) return save
+      const snapshot = save.battle.snapshot
+      const report = stageOf(snapshot) === undefined ? action.report ?? snapshot : snapshot
+      if (stageOf(report) !== stageOf(snapshot) || !isOutcome(action.won, action.completedWaves, report)) return save
+      const materials = battleMaterials(action.won, action.completedWaves, report)
       return {
         ...save,
         materials: save.materials + materials,
@@ -274,7 +294,7 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
           won: action.won,
           completedWaves: action.completedWaves,
           materials,
-          report: action.report ?? save.battle.snapshot,
+          report,
         },
         settledBattleIds: [...save.settledBattleIds, action.battleId],
       }

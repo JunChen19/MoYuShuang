@@ -95,7 +95,7 @@ export function useSectSession(accountId: string | null) {
     const tick = window.setInterval(() => {
       const previous = current.current
       if (!previous || previous.phase !== 'battle' || previous.paused || document.hidden) return
-      const next = stepBattle(previous)
+      const next = stepBattle(previous, previous.speed ?? 1)
       if (next === previous) return
       dirty.current = true
       showBattle(next)

@@ -237,3 +237,78 @@
 }
 
 .sect-map[data-paused="true"] *, .sect-map[data-paused="true"] *::before { animation-play-state: paused; }
+
+[data-support="array"] { --sect-support-color: #9df6ba; }
+[data-support="mark"] { --sect-support-color: #ffa9dd; }
+[data-support="haste"] { --sect-support-color: #c4c8ff; }
+[data-support="rescue"] { --sect-support-color: #ffec9c; }
+
+.sect-support-legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: .7rem;
+  flex-wrap: wrap;
+  font-size: .78rem;
+}
+
+.sect-support-legend-items { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.sect-support-legend-items > span { display: inline-flex; align-items: center; gap: .34rem; }
+.sect-support-legend label { display: inline-flex; align-items: center; gap: .3rem; }
+.sect-support-key {
+  border: 1px solid var(--sect-support-color);
+  padding: 0 .26em;
+  border-radius: .2em;
+  color: var(--sect-support-color);
+  background: #233736;
+}
+
+.sect-support-badge > path, .sect-support-badge > rect {
+  fill: #24343b;
+  stroke: var(--sect-support-color);
+  stroke-width: 1.35;
+}
+
+.sect-support-badge text {
+  fill: var(--sect-support-color);
+  text-anchor: middle;
+  font: 800 10px system-ui, sans-serif;
+}
+
+.sect-support-link path, .sect-support-link ellipse, .sect-support-coverage {
+  fill: none;
+  stroke: var(--sect-support-color);
+  stroke-width: 2.3;
+  stroke-dasharray: 6 3;
+  filter: drop-shadow(0 0 2px #1b312c);
+}
+
+.sect-support-link[data-support="haste"] path, .sect-support-link[data-support="haste"] ellipse {
+  stroke-dasharray: 2 4;
+}
+
+.sect-support-coverage {
+  fill: color-mix(in srgb, var(--sect-support-color) 24%, transparent);
+  stroke-dasharray: 2 2;
+}
+
+.sect-support-mark-ring {
+  fill: #ffa9dd38;
+  stroke: #ffa9dd;
+  stroke-width: 1.9;
+}
+
+.sect-support-cast {
+  fill: none;
+  stroke: var(--sect-fx-color);
+  stroke-width: 2.7;
+  stroke-linecap: round;
+  stroke-dasharray: 2 5;
+}
+
+.sect-support-heal { fill: #ffec9c; }
+
+@media (max-width: 600px) {
+  .sect-support-badge text { font-size: 12px; }
+  .sect-support-badge > path, .sect-support-badge > rect { stroke-width: 2; }
+}

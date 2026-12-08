@@ -441,3 +441,30 @@ html:has(.sect-battle-stage[data-expanded="true"]) { overflow: hidden; }
 }
 
 .sect-wave-schedule summary { cursor: pointer; padding: 6px 0; color: var(--sect-gold); font-size: .8rem; }
+
+.sect-routes h2 { margin-bottom: 12px; }
+.sect-route-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.sect-route-card {
+  display: grid; align-content: start; gap: 6px; min-width: 0; overflow: hidden;
+  padding: 0 0 11px; border: 1px solid var(--sect-rule); border-radius: 9px;
+  background: #12251f; color: var(--sect-ink); text-align: start; cursor: pointer;
+}
+.sect-route-card[aria-pressed="true"] { border-color: #e3c183; background: #2b3425; box-shadow: inset 0 0 0 1px #d7b87b; }
+.sect-route-card img { width: 100%; height: clamp(64px, 8vw, 108px); object-fit: cover; }
+.sect-route-card span, .sect-route-card small { margin-inline: 11px; }
+.sect-route-card span { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.sect-route-card strong { font: 700 1.15rem var(--sect-serif); }
+.sect-route-card b, .sect-supply { color: var(--sect-gold); font-size: .78rem; }
+.sect-speed { display: inline-flex; justify-self: start; border: 1px solid var(--sect-rule); border-radius: 6px; overflow: hidden; }
+.sect-speed button { min-width: 33px; padding: 7px 5px; border: 0; background: #142820; color: var(--sect-muted); cursor: pointer; }
+.sect-speed button[aria-pressed="true"] { background: #dcc28b; color: #1a271e; font-weight: bold; }
+.sect-speed button:focus-visible { outline-offset: -3px; }
+@media (max-width: 575px) {
+  .sect-route-options { grid-template-columns: 1fr; }
+  .sect-route-card { grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 4px 0; padding: 0 0 6px; }
+  .sect-route-card img { grid-row: 1 / 4; width: 76px; height: 100%; min-height: 74px; margin-bottom: -6px; }
+  .sect-route-card span { margin-top: 6px; }
+  .sect-wave-strip .sect-wave-control { grid-column: 2; }
+}
+
+.sect-routes > .sect-button { margin-top: 12px; }

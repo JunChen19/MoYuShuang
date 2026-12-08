@@ -1,0 +1,61 @@
+.sect-augments {
+  padding: 14px 16px;
+  background: linear-gradient(145deg, #26352d, #182a23);
+}
+
+.sect-augments h2 {
+  margin: 0;
+  color: #ffe1ab;
+  font-size: 1rem;
+}
+
+.sect-augments p {
+  margin: 4px 0 10px;
+  color: #d9e4da;
+  font-size: .86rem;
+}
+
+.sect-augment-options, .sect-augment-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sect-augments .sect-augment-option, .sect-augment-choices li {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 4px;
+  padding: 9px 11px;
+  text-align: left;
+  white-space: normal;
+}
+
+.sect-augment-option strong, .sect-augment-choices strong {
+  color: #ffe1ab;
+  font-size: .92rem;
+}
+
+.sect-augment-option span, .sect-augment-choices span {
+  color: #e6efe5;
+  font-size: .82rem;
+}
+
+.sect-augment-choices {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sect-augment-choices li {
+  border-left: 2px solid #a4824f;
+}
+
+@media (max-width: 640px) {
+  .sect-augment-options, .sect-augment-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sect-owned-augments > summary { cursor: pointer; font-size: .85rem; color: var(--sect-gold); }
+.sect-augment-options + .sect-owned-augments { margin-top: 12px; }
