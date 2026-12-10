@@ -2,6 +2,7 @@ import { ENDLESS_STAGE_ID, getStage, getStageSpeed } from './campaign.ts';
 import type { StageId } from './campaign.ts';
 import { CELLS, ENEMY_NAMES, ENEMY_STATS, LANES, LANE_NAMES, PADS, getEndlessEnemyScale, makeCampaignWave, makeWave } from './combat-data.ts';
 import type { EnemyKind, Lane, WavePreview } from './combat-data.ts';
+import { BOSS_ENCOUNTERS, ENCOUNTER_VERSION, type BossVariant } from './encounters.ts';
 import type { Disciple } from './model';
 import { augmentedMaxHp, augmentMultiplier, getAugmentOffers, getCleaveMultiplier } from './augments.ts';
 import type { AugmentChoice } from './augments.ts';
@@ -11,9 +12,15 @@ import {
 } from './upgrades.ts';
 import type { UpgradeType } from './upgrades.ts';
 import { coversAlly, getArrayAuras, HASTE_INTERVAL_FACTOR, MARK_DAMAGE_BONUS, MARK_SHIELD_FACTOR, supportStrength } from './support.ts';
+import {
+  applyPathHit, BARRIER_ATTACK_MULTIPLIER, getPathEffects, isFrosted,
+  PATH_BARRIER, PATH_BARRIER_TICKS, spreadBurn, takeBurnDamage,
+} from './synergy.ts';
 
 export { chooseAugment, getAugmentOffers } from './augments.ts';
 export { CELLS, ENEMY_HINTS, ENEMY_NAMES, LANE_NAMES, PADS } from './combat-data.ts';
+export { BOSS_ENCOUNTERS } from './encounters.ts';
+export type { BossVariant } from './encounters.ts';
 export type { EnemyKind, Lane, WavePreview } from './combat-data.ts';
 export {
   KILLS_PER_STONE, UPGRADE_COSTS, UPGRADE_TYPES, WAVE_STONE_REWARD,
@@ -43,8 +50,9 @@ type EnemyEffectPoint = Extract<BattleEffectPoint, { type: 'enemy' }>;
 export interface BattleEffect {
   id: string;
   tick: number;
-  kind: 'attack' | 'array' | 'talisman' | 'tonic' | 'mark' | 'haste' | 'rescue' | Spell | 'legacy' | 'enemy-attack' | 'enemy-cast';
+  kind: 'attack' | 'array' | 'talisman' | 'tonic' | 'mark' | 'haste' | 'rescue' | Spell | 'legacy' | 'enemy-attack' | 'enemy-cast' | 'burn';
   role?: Disciple['role'];
+  bossVariant?: BossVariant;
   from: BattleEffectPoint;
   to: BattleEffectPoint;
   displacedFrom?: EnemyEffectPoint;
@@ -85,6 +93,11 @@ export interface BattleUnit {
 export interface BattleEnemy {
   id: number;
   kind: EnemyKind;
+  bossVariant?: BossVariant;
+  escort?: true;
+  bossProtected?: boolean;
+  bossTargetPad?: number;
+  bossShieldTicks?: number;
   lane: Lane;
   cell: number;
   progress: number;
@@ -98,6 +111,11 @@ export interface BattleEnemy {
   castTicks: number;
   controlTicks: number;
   slowTicks: number;
+  frostUntil?: number;
+  burnUntil?: number;
+  burnNextTick?: number;
+  burnPower?: number;
+  burnCanSpread?: boolean;
   artifactSlowTicks?: number;
   artifactSlow?: number;
   immunityTicks: number;
@@ -108,7 +126,14 @@ export interface BattleEnemy {
 interface Log { wave: number; tick: number; text: string }
 interface Leak { wave: number; lane: Lane; kind: EnemyKind; damage: number }
 interface Fallen { wave: number; discipleId: string; name: string }
-interface Spawn { tick: number; lane: Lane; kind: EnemyKind; castCell: number | null }
+interface Spawn {
+  tick: number;
+  lane: Lane;
+  kind: EnemyKind;
+  castCell: number | null;
+  bossVariant?: BossVariant;
+  escort?: true;
+}
 export interface FormationChange { discipleId: string; padId: number }
 
 export interface BattleBonuses {
@@ -123,6 +148,8 @@ export interface BattleState {
   stageId?: StageId;
   augmentChoices?: AugmentChoice[];
   wavePlanVersion?: 2;
+  encounterVersion?: typeof ENCOUNTER_VERSION;
+  buildVersion?: 1;
   seed: number;
   phase: 'prepare' | 'battle' | 'won' | 'lost';
   paused: boolean;
@@ -161,6 +188,8 @@ export function createBattle(seed: number, disciples: readonly Disciple[], stage
   return {
     seed: seed >>> 0, wavePlanVersion: 2, phase: 'prepare', paused: false, wave: 1, tick: 0, elapsedTicks: 0, completedWaves: 0,
     ...(stageId && { stageId }),
+    ...(stageId === ENDLESS_STAGE_ID && { encounterVersion: ENCOUNTER_VERSION }),
+    buildVersion: 1,
     ...(bonuses && { bonuses: { ...bonuses }, gateMax: gate }),
     gate, stones: getStage(stageId).startingStones, kills: 0, qi: 4, enemies: [], effects: [], logs: [], leaks: [], fallen: [], usedSpells: [],
     legacyUsed: false, moved: [], spawns: [], spawnIndex: 0,
@@ -212,7 +241,7 @@ export function purchaseUpgrade(state: BattleState, discipleId: string, type: Up
 
 export function getPreview(state: BattleState, offset: 0 | 1 = 0): WavePreview | null {
   if (state.stageId) {
-    const preview = makeCampaignWave(state.stageId, state.seed, state.wave + offset);
+    const preview = makeCampaignWave(state.stageId, state.seed, state.wave + offset, state.encounterVersion);
     if (preview?.supply) preview.supply = {
       ...preview.supply, healPercent: Math.round(preview.supply.healPercent * augmentMultiplier(state, 'recovery')),
     };
@@ -273,15 +302,20 @@ export function configureUnit(state: BattleState, id: string, config: Partial<Un
 export function startWave(state: BattleState): BattleState {
   const preview = getPreview(state);
   if (state.phase !== 'prepare' || !preview || getAugmentOffers(state).length) return state;
+  const { barrier } = getPathEffects(state.augmentChoices);
   const spawns = preview.groups.flatMap(group => Array.from({ length: group.count }, (_, index) => ({
     tick: (group.firstMs + group.intervalMs * index) / STEP_MS,
     lane: group.lane, kind: group.kind, castCell: group.castCell,
+    ...(group.bossVariant && { bossVariant: group.bossVariant }),
+    ...(group.escort && { escort: group.escort }),
   }))).sort((a, b) => a.tick - b.tick);
   return {
     ...state, wavePlanVersion: 2, phase: 'battle', paused: false, tick: 0, spawns, spawnIndex: 0, effects: [],
     units: state.units.map(unit => ({
       ...unit, cooldown: 0, skillCooldown: 0, tonics: unit.disciple.role === 'alchemist' && unit.config.variant === 1 ? 2 : 3, combo: 0, comboId: null,
-      barrier: 0, barrierTicks: 0, hasteTicks: 0, legacyTicks: 0,
+      barrier: barrier && unit.padId !== null && unit.hp > 0 ? PATH_BARRIER : 0,
+      barrierTicks: barrier && unit.padId !== null && unit.hp > 0 ? PATH_BARRIER_TICKS : 0,
+      hasteTicks: 0, legacyTicks: 0,
       ...(state.stageId ? { hasteSourcePad: null, rescueTicks: 0 } : {}),
       lastAttackTick: -100, lastHitTick: -100,
     })),
@@ -362,11 +396,28 @@ function stage(enemy: BattleEnemy) {
   return enemy.cell < 12 ? enemy.cell % 4 : enemy.cell - 8;
 }
 
+function enemyName(enemy: BattleEnemy): string {
+  return enemy.bossVariant ? BOSS_ENCOUNTERS[enemy.bossVariant].name : ENEMY_NAMES[enemy.kind];
+}
+
+function guardEscortAlive(state: BattleState): boolean {
+  return state.enemies.some(enemy => enemy.escort && enemy.hp > 0);
+}
+
+function bossCastTargets(enemy: BattleEnemy, units: ReturnType<typeof activeUnits>) {
+  const nextCell = CELLS[enemy.cell].next;
+  return units.filter(unit => {
+    const cells = PADS[unit.padId].cells;
+    return cells.includes(enemy.cell) || (nextCell !== null && cells.includes(nextCell));
+  });
+}
+
 function stopEnemy(state: BattleState, enemy: BattleEnemy, ticks: number, force = false, bossLimit = 10) {
   if (!force && enemy.immunityTicks > 0 && !enemy.castTicks) return false;
   if (enemy.castTicks) {
     enemy.castTicks = 0;
-    log(state, ENEMY_NAMES[enemy.kind] + '的读条被打断');
+    if (enemy.bossTargetPad !== undefined) delete enemy.bossTargetPad;
+    log(state, enemyName(enemy) + '的读条被打断');
   }
   enemy.controlTicks = Math.max(enemy.controlTicks, enemy.kind === 'boss' ? Math.min(ticks, bossLimit) : ticks);
   enemy.immunityTicks = Math.max(enemy.immunityTicks, enemy.controlTicks + (isElite(enemy) ? 15 : 8));
@@ -380,12 +431,13 @@ function enemyDamage(
   if (enemy.hp <= 0) return;
   const marked = Boolean(state.stageId) && (enemy.markTicks ?? 0) > 0;
   const physicalShield = marked ? MARK_SHIELD_FACTOR : 0.65;
-  const guard = enemy.shielded && school !== 'piercingMagic' ? physicalShield : 1;
+  const guard = (enemy.shielded || enemy.bossShieldTicks) && school !== 'piercingMagic' ? physicalShield : 1;
   const resistance = enemy.kind === 'warden' && school !== 'physical' ? (marked ? 0.75 : 0.5) : 1;
   const artifact = attacker?.disciple.artifact;
   const multiplier = attacker ? (state.bonuses?.damage ?? 1) * (artifact?.damage ?? 1) : 1;
+  const protection = enemy.bossVariant === 'guardian' && guardEscortAlive(state) ? 0.55 : 1;
   const previousHp = enemy.hp;
-  enemy.hp = Math.max(0, enemy.hp - damage * multiplier * guard * resistance * (marked ? 1 + (enemy.markBonus ?? 0) : 1));
+  enemy.hp = Math.max(0, enemy.hp - damage * multiplier * guard * resistance * protection * (marked ? 1 + (enemy.markBonus ?? 0) : 1));
   if (attacker && artifact?.lifesteal) {
     attacker.hp = Math.min(attacker.maxHp, attacker.hp + (previousHp - enemy.hp) * artifact.lifesteal);
   }
@@ -397,6 +449,7 @@ function enemyDamage(
   if (enemy.hp === 0) {
     state.kills = (state.kills ?? 0) + 1;
     if (state.kills % KILLS_PER_STONE === 0) state.stones++;
+    if (enemy.burnCanSpread) spreadBurn(state.enemies, enemy, state.tick);
   }
 }
 
@@ -413,17 +466,19 @@ function applyUnitDamage(state: BattleState, unit: BattleUnit, damage: number) {
   }
 }
 
-function moveEnemies(state: BattleState) {
+function moveEnemies(state: BattleState, frostMovement: number) {
   const stageSpeed = state.stageId === ENDLESS_STAGE_ID ? getEndlessEnemyScale(state.wave).speed : 1;
   const movement = augmentMultiplier(state, 'slow') * stageSpeed;
   const units = activeUnits(state);
   const blockers = new Map<number, ReturnType<typeof activeUnits>[number]>();
   const counts = new Map<string, { total: number; mobs: number }>();
   for (const enemy of state.enemies.sort(enemyOrder)) {
+    if (enemy.hp <= 0) continue;
     enemy.controlTicks = Math.max(0, enemy.controlTicks - 1);
     enemy.slowTicks = Math.max(0, enemy.slowTicks - 1);
     if (enemy.artifactSlowTicks) enemy.artifactSlowTicks--;
     if (enemy.markTicks) enemy.markTicks--;
+    if (enemy.bossShieldTicks) enemy.bossShieldTicks--;
     enemy.immunityTicks = Math.max(0, enemy.immunityTicks - 1);
     enemy.cooldown = Math.max(0, enemy.cooldown - 1);
     const blocker = enemy.kind === 'siege' ? undefined : units.find(unit => {
@@ -440,16 +495,23 @@ function moveEnemies(state: BattleState) {
       const occupied = counts.get(blocker.disciple.id) ?? { total: 0, mobs: 0 };
       counts.set(blocker.disciple.id, { total: occupied.total + 1, mobs: occupied.mobs + Number(!isElite(enemy)) });
     }
-    if (enemy.castCell === enemy.cell && !enemy.castDone) {
+    const canCast = enemy.castCell === enemy.cell || (enemy.bossVariant && enemy.castCell !== null && blocker);
+    if (canCast && !enemy.castDone && (!enemy.bossVariant || !enemy.controlTicks)) {
       enemy.castDone = true;
       enemy.castTicks = 26;
-      log(state, LANE_NAMES[enemy.lane] + ENEMY_NAMES[enemy.kind] + '开始读条');
+      if (enemy.bossVariant === 'charger') {
+        const target = bossCastTargets(enemy, units).sort((a, b) => a.hp - b.hp || a.padId - b.padId)[0];
+        if (target) enemy.bossTargetPad = target.padId;
+        log(state, target ? enemyName(enemy) + '蓄势冲击' + target.disciple.name : enemyName(enemy) + '蓄势冲击');
+      } else {
+        log(state, LANE_NAMES[enemy.lane] + enemyName(enemy) + '开始读条');
+      }
     }
     if (blocker || enemy.controlTicks || enemy.castTicks) continue;
     const slowed = enemy.slowTicks ? enemy.kind === 'runner' ? 0.4 : 0.65 : 1;
     const terrain = getStageSpeed(state.stageId, CELLS[enemy.cell].lane);
     const artifactSlow = enemy.artifactSlowTicks ? 1 - (enemy.artifactSlow ?? 0) : 1;
-    enemy.progress += ENEMY_STATS[enemy.kind].speed * (STEP_MS / 1000) * slowed * movement * terrain * artifactSlow;
+    enemy.progress += ENEMY_STATS[enemy.kind].speed * (STEP_MS / 1000) * slowed * movement * terrain * artifactSlow * (isFrosted(enemy, state.tick) ? frostMovement : 1);
     if (enemy.progress < 1 - 1e-9) continue;
     const next = CELLS[enemy.cell].next;
     if (next !== null) {
@@ -460,7 +522,7 @@ function moveEnemies(state: BattleState) {
     const damage = ENEMY_STATS[enemy.kind].gate;
     state.gate = Math.max(0, state.gate - damage);
     state.leaks.push({ wave: state.wave, lane: enemy.lane, kind: enemy.kind, damage });
-    log(state, LANE_NAMES[enemy.lane] + ENEMY_NAMES[enemy.kind] + '入门，山门损失' + damage + '点');
+    log(state, LANE_NAMES[enemy.lane] + enemyName(enemy) + '入门，山门损失' + damage + '点');
     enemy.hp = 0;
     if (!state.gate) break;
   }
@@ -579,7 +641,9 @@ function attackPriority(unit: BattleUnit): number {
   return role === 'sword' || role === 'mage' ? 2 : role === 'alchemist' ? 0 : 1;
 }
 
-function unitAttacks(state: MutableBattleState, units: ReturnType<typeof activeUnits>) {
+function unitAttacks(
+  state: MutableBattleState, units: ReturnType<typeof activeUnits>, paths: ReturnType<typeof getPathEffects>,
+) {
   const auras = state.stageId ? getArrayAuras(units) : undefined;
   const attackDamage = augmentMultiplier(state, 'damage');
   const attackSpeed = augmentMultiplier(state, 'speed');
@@ -603,13 +667,23 @@ function unitAttacks(state: MutableBattleState, units: ReturnType<typeof activeU
     const strengthened = powerMultiplier(getUpgradeLevel(unit, 'damage'));
     const auraMultiplier = 1 + (auras?.get(unit)?.bonus ?? 0);
     const from = padPoint(unit.padId);
+    const barrierDamage = paths.barrierEdge && unit.barrier > 0 ? BARRIER_ATTACK_MULTIPLIER : 1;
+    const generalDamage = attackDamage * auraMultiplier * barrierDamage;
+    const frostDamage = (enemy: BattleEnemy) => isFrosted(enemy, state.tick) ? paths.frostDamage : 1;
+    const onHit = (enemy: BattleEnemy, baseDamage: number) => {
+      if (!paths.frostDuration && !paths.burnRatio) return;
+      const attackPower = baseDamage * (state.bonuses?.damage ?? 1) * (unit.disciple.artifact?.damage ?? 1);
+      applyPathHit(enemy, state.tick, attackPower, paths);
+    };
     if (role === 'mage') {
       const cells = getAttackCells(unit);
       const affected = state.enemies.filter(enemy => enemy.hp > 0 && cells.includes(enemy.cell));
       for (const enemy of affected) {
         const previousHp = enemy.hp;
         const singleElite = realm && branch === 1 && isElite(enemy) && affected.length === 1;
-        enemyDamage(state, enemy, (28 * strengthened + (singleElite ? 10 : 0)) * scale * attackDamage * auraMultiplier, variant ? 'piercingMagic' : 'magic', unit);
+        const damage = (28 * strengthened + (singleElite ? 10 : 0)) * scale * generalDamage;
+        enemyDamage(state, enemy, damage * frostDamage(enemy), variant ? 'piercingMagic' : 'magic', unit);
+        onHit(enemy, damage);
         enemyEffect(state, 'attack', from, enemy, previousHp, role);
       }
       continue;
@@ -619,18 +693,50 @@ function unitAttacks(state: MutableBattleState, units: ReturnType<typeof activeU
       log(state, unit.disciple.name + '连击破盾');
     }
     const baseDamage = role === 'sword' ? 22 : role === 'body' && variant ? 10 : 14;
-    const damage = baseDamage * scale * strengthened * attackDamage * auraMultiplier;
+    const damage = baseDamage * scale * strengthened * generalDamage;
     const previousHp = target.hp;
-    enemyDamage(state, target, damage, 'physical', unit);
-    if (role === 'sword' && variant && unit.combo % 3 === 0) enemyDamage(state, target, 12 * attackDamage * auraMultiplier, 'piercingMagic', unit);
+    const targetFrostDamage = frostDamage(target);
+    enemyDamage(state, target, damage * targetFrostDamage, 'physical', unit);
+    if (role === 'sword' && variant && unit.combo % 3 === 0) {
+      enemyDamage(state, target, 12 * generalDamage * targetFrostDamage, 'piercingMagic', unit);
+    }
+    onHit(target, damage);
     enemyEffect(state, 'attack', from, target, previousHp, role);
     const cleave = secondary ? getCleaveMultiplier(state, unit.disciple.id) : 0;
     if (secondary && cleave) {
       const previousHp = secondary.hp;
-      enemyDamage(state, secondary, damage * cleave, 'physical', unit);
+      enemyDamage(state, secondary, damage * cleave * frostDamage(secondary), 'physical', unit);
+      onHit(secondary, damage * cleave);
       enemyEffect(state, 'attack', from, secondary, previousHp, role);
     }
     if (role === 'body' && variant) unit.hp = Math.min(unit.maxHp, unit.hp + 4);
+  }
+}
+
+function resolveBossCast(
+  state: MutableBattleState, enemy: BattleEnemy, strikes: Map<BattleUnit, number>, damageScale: number,
+) {
+  const from = enemyPoint(enemy);
+  if (enemy.bossVariant === 'charger') {
+    const target = activeUnits(state).find(unit => unit.padId === enemy.bossTargetPad);
+    delete enemy.bossTargetPad;
+    if (!target) return;
+    const damage = Math.min(78 * damageScale, target.maxHp * 0.42);
+    strikes.set(target, (strikes.get(target) ?? 0) + damage);
+    emitEffect(state, { kind: 'enemy-cast', bossVariant: enemy.bossVariant, from, to: padPoint(target.padId) });
+    log(state, enemyName(enemy) + '冲击命中' + target.disciple.name);
+    return;
+  }
+  if (enemy.bossVariant === 'siphon') {
+    const targets = bossCastTargets(enemy, activeUnits(state)).filter(unit => unit.barrier > 0);
+    for (const target of targets) {
+      target.barrier -= Math.min(35, target.barrier);
+      emitEffect(state, { kind: 'enemy-cast', bossVariant: enemy.bossVariant, from: padPoint(target.padId), to: from });
+    }
+    if (targets.length) {
+      enemy.bossShieldTicks = 50;
+      log(state, enemyName(enemy) + '吸取' + targets.length + '名弟子的护盾');
+    }
   }
 }
 
@@ -641,6 +747,10 @@ function enemyAttacks(state: MutableBattleState, blockers: ReturnType<typeof mov
     if (enemy.hp <= 0 || enemy.controlTicks) continue;
     if (enemy.castTicks) {
       if (--enemy.castTicks > 0) continue;
+      if (enemy.bossVariant) {
+        resolveBossCast(state, enemy, strikes, damageScale);
+        continue;
+      }
       const target = activeUnits(state)
         .filter(unit => PADS[unit.padId].cells.includes(enemy.cell) || PADS[unit.padId].cells.includes(CELLS[enemy.cell].next ?? -1))
         .sort((a, b) => a.hp - b.hp)[0];
@@ -669,6 +779,7 @@ function enemyAttacks(state: MutableBattleState, blockers: ReturnType<typeof mov
 function tickBattle(state: MutableBattleState) {
   state.tick++;
   state.elapsedTicks++;
+  const paths = getPathEffects(state.augmentChoices);
   state.effects = state.effects.filter(effect => state.elapsedTicks - effect.tick < BATTLE_EFFECT_TICKS);
   while (state.spawnIndex < state.spawns.length && state.spawns[state.spawnIndex].tick <= state.tick) {
     const spawn = state.spawns[state.spawnIndex++];
@@ -676,6 +787,8 @@ function tickBattle(state: MutableBattleState) {
     const maxHp = Math.round(ENEMY_STATS[spawn.kind].hp * scale);
     state.enemies.push({
       id: state.spawnIndex, kind: spawn.kind, lane: spawn.lane, cell: LANES.indexOf(spawn.lane) * 4,
+      ...(spawn.bossVariant && { bossVariant: spawn.bossVariant }),
+      ...(spawn.escort && { escort: spawn.escort }),
       progress: 0, hp: maxHp, maxHp, shielded: spawn.kind === 'shield', castCell: spawn.castCell,
       castDone: false, castTicks: 0, controlTicks: 0, slowTicks: 0, immunityTicks: 0, cooldown: 0, lastHitTick: -100,
     });
@@ -688,8 +801,21 @@ function tickBattle(state: MutableBattleState) {
     if (unit.rescueTicks) unit.rescueTicks--;
     unit.barrierTicks = Math.max(0, unit.barrierTicks - 1);
     if (!unit.barrierTicks) unit.barrier = 0;
+    if (paths.barrierCycle && state.tick % PATH_BARRIER_TICKS === 0) {
+      unit.barrier = Math.max(unit.barrier, PATH_BARRIER);
+      unit.barrierTicks = Math.max(unit.barrierTicks, PATH_BARRIER_TICKS);
+    }
   }
-  const blockers = moveEnemies(state);
+  if (paths.burnRatio) {
+    for (const enemy of state.enemies) {
+      const damage = takeBurnDamage(enemy, state.tick);
+      if (!damage) continue;
+      const previousHp = enemy.hp;
+      enemyDamage(state, enemy, damage, 'piercingMagic');
+      enemyEffect(state, 'burn', enemyPoint(enemy), enemy, previousHp);
+    }
+  }
+  const blockers = moveEnemies(state, paths.frostMovement);
   if (!state.gate) {
     finishTick(state);
     return;
@@ -697,13 +823,15 @@ function tickBattle(state: MutableBattleState) {
   const units = activeUnits(state);
   for (const unit of units) unitSkill(state, unit);
   const strikes = enemyAttacks(state, blockers);
-  unitAttacks(state, units);
+  unitAttacks(state, units, paths);
   for (const [unit, damage] of strikes) applyUnitDamage(state, unit, damage);
   finishTick(state);
 }
 
 function finishTick(state: BattleState) {
   state.enemies = state.enemies.filter(enemy => enemy.hp > 0);
+  const guardian = state.enemies.find(enemy => enemy.bossVariant === 'guardian');
+  if (guardian) guardian.bossProtected = guardEscortAlive(state);
   if (!state.gate) {
     state.phase = 'lost';
     return;

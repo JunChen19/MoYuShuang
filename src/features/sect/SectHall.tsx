@@ -1,4 +1,5 @@
 import { ArrowRight, Coins, Flame, Leaf, Mountain, Plus, RefreshCw, ScrollText, Shield, Sparkles, Swords, WandSparkles } from 'lucide-react'
+import { AugmentDraft } from './AugmentDraft'
 import { ProgressionHall } from './ProgressionHall'
 import { type OwnedArtifact, ARTIFACTS, artifactEffectText } from './progression'
 import { useState } from 'react'
@@ -195,6 +196,7 @@ export function SectResult({ report, materials, balance, claimed, drop, busy, on
     {report.stageId && <p className="sect-note">{report.stageId === 'endless' ? '守至第 ' + report.completedWaves + ' 层，历练材料随守成层数增长。' : won
       ? '通关 ' + stage.clearMaterials + ' 份 · 山门耐久奖励 ' + (materials - stage.clearMaterials) + ' 份'
       : '失守按已守波数结算，本关败局最多可得 ' + stage.partialMaterials + ' 份。'}</p>}
+    <AugmentDraft state={report} onChoose={() => {}} />
     <div className="sect-result-columns">
       <div><h3>失守路线</h3>{report.leaks.length === 0 ? <p>无敌人入门</p> : <ul>{report.leaks.map((leak, index) =>
         <li key={index}>第 {leak.wave} 波 · {LANE_NAMES[leak.lane]} · {ENEMY_NAMES[leak.kind]} −{leak.damage} 耐久</li>)}</ul>}</div>

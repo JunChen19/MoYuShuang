@@ -1,4 +1,7 @@
 import { ENDLESS_STAGE_ID, getStage, type StageId } from './campaign.ts';
+import { ENCOUNTER_VERSION, MAX_ENDLESS_WAVE_ENEMIES, makeEndlessEncounter, type BossVariant } from './encounters.ts';
+
+export { MAX_ENDLESS_WAVE_ENEMIES } from './encounters.ts';
 
 export type Lane = 'north' | 'middle' | 'south';
 export type EnemyKind = 'mob' | 'shield' | 'breaker' | 'boss' | 'runner' | 'warden' | 'siege';
@@ -46,6 +49,8 @@ export interface EnemyGroup {
   firstMs: number;
   intervalMs: number;
   castCell: number | null;
+  bossVariant?: BossVariant;
+  escort?: true;
 }
 
 export interface WaveSupply {
@@ -61,6 +66,8 @@ export interface WavePreview {
   groups: EnemyGroup[];
   hintPads: number[];
   supply?: WaveSupply;
+  bossVariant?: BossVariant;
+  counter?: string;
 }
 
 export const ENEMY_STATS = {
@@ -275,8 +282,6 @@ const citadelWaves = [
     group('south', 4, 4300, 3400, 'runner'), group('south', 2, 8700, 7800, 'siege')),
 ];
 
-export const MAX_ENDLESS_WAVE_ENEMIES = 36;
-
 export function getEndlessEnemyScale(wave: number) {
   const depth = wave - 1;
   return {
@@ -318,9 +323,15 @@ function makeEndlessWave(seed: number, wave: number): WavePreview {
   };
 }
 
-export function makeCampaignWave(stageId: StageId, seed: number, wave: number): WavePreview | null {
+export function makeCampaignWave(
+  stageId: StageId, seed: number, wave: number, encounterVersion?: typeof ENCOUNTER_VERSION,
+): WavePreview | null {
   if (!Number.isSafeInteger(wave) || wave < 1) return null;
-  if (stageId === ENDLESS_STAGE_ID) return makeEndlessWave(seed, wave);
+  if (stageId === ENDLESS_STAGE_ID) {
+    return encounterVersion === ENCOUNTER_VERSION
+      ? makeEndlessEncounter(seededNumber(seed, wave), wave)
+      : makeEndlessWave(seed, wave);
+  }
   if (wave > getStage(stageId).waveCount) return null;
   if (stageId === 'mountain') {
     const preview = makeWave(seed, wave);

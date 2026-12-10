@@ -59,3 +59,10 @@
 
 .sect-owned-augments > summary { cursor: pointer; font-size: .85rem; color: var(--sect-gold); }
 .sect-augment-options + .sect-owned-augments { margin-top: 12px; }
+
+.sect-path-tag { font-size: .74rem; border-bottom: 1px solid currentColor; padding-bottom: 2px; }
+.sect [data-path="frost"] { color: #a4dfef; }
+.sect [data-path="burn"] { color: #f3b28a; }
+.sect [data-path="barrier"] { color: #f0d993; }
+.sect-build-progress { display: flex; flex-wrap: wrap; gap: 6px 15px; margin-top: 10px; }
+.sect-build-progress span { font-size: .8rem; line-height: 1.6; }

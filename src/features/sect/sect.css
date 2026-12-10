@@ -478,3 +478,10 @@ html:has(.sect-battle-stage[data-expanded="true"]) { overflow: hidden; }
 .sect-route-card small { overflow-wrap: anywhere; }
 
 .sect-pressure { color: var(--sect-gold); font-size: .8rem; padding-inline: 10px; }
+
+.sect-boss-intel { border: 1px solid #bb8064; border-radius: 9px; padding: 11px 14px; background: linear-gradient(110deg,#38291f,#1b2720); }
+.sect-boss-intel strong { color: #ffe1ae; font: 700 1.1rem var(--sect-serif); }
+.sect-boss-intel p { font-size: .82rem; margin-top: 4px; }
+.sect .sect-counter { color: #b8dec3; }
+.sect-auto-strategy { display: flex; align-items: center; gap: 7px; font-size: .78rem; }
+.sect-auto-strategy select { width: auto; min-height: 30px; padding: 3px 6px; }

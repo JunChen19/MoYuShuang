@@ -3,8 +3,9 @@ import { ROLE_INFO } from './model'
 import type { Role } from './model'
 import type { BattleEffect, BattleEffectPoint, BattleEnemy, BattleState, BattleUnit } from './combat'
 import { CELLS, PADS, ENEMY_NAMES, LANE_NAMES } from './combat-data'
-import { getPreview, getSkillCells } from './combat'
+import { BOSS_ENCOUNTERS, getPreview, getSkillCells } from './combat'
 import { ARRAY_DAMAGE_BONUS, getArrayAuras, HASTE_INTERVAL_FACTOR, MARK_DAMAGE_BONUS } from './support'
+import { isFrosted } from './synergy'
 import './battlefield.css'
 
 type Props = {
@@ -35,7 +36,7 @@ const roles: Record<Role, { mark: string; color: string }> = {
 const spellColors: Partial<Record<BattleEffect['kind'], string>> = {
   sword: '#a7edff', mountain: '#ffe2a0', guard: '#80f1ff', legacy: '#fff1aa',
   'enemy-attack': '#ff946f', 'enemy-cast': '#ff946f',
-  mark: '#ffa9dd', haste: '#c4c8ff', rescue: '#ffec9c',
+  mark: '#ffa9dd', haste: '#c4c8ff', rescue: '#ffec9c', burn: '#ffac61',
 }
 const enemyHeight = { mob: 51, shield: 64, breaker: 67, boss: 85, runner: 55, warden: 72, siege: 82 }
 const enemyWidth = { mob: 94, shield: 94, breaker: 94, boss: 94, runner: 81, warden: 98, siege: 116 }
@@ -47,6 +48,27 @@ const supportLegend = [
   ['haste', '速', `提速丹 · 普攻间隔 −${Math.round((1 - HASTE_INTERVAL_FACTOR) * 100)}%`],
   ['rescue', '救', '救急丹 · 自动治疗低血量友方'],
 ] as const
+
+const combatStatuses = {
+  frost: { mark: '霜', label: '寒锋印 · 可触发寒霜连携' },
+  burn: { mark: '灼', label: '灼烧 · 持续受到火焰伤害' },
+  barrier: { mark: '盾', label: '护罩 · 吸收伤害' },
+  charger: { mark: '冲', label: '冲锋 · 读条时标出冲锋目标' },
+  siphon: { mark: '汲', label: '汲盾 · 从弟子护罩汲取力量' },
+  guardian: { mark: '卫', label: '受护 · 有护卫存活时获得保护' },
+  escort: { mark: '护', label: '护卫 · 存活时保护首领' },
+} as const
+
+type CombatStatus = keyof typeof combatStatuses
+
+function StatusSeal({ kind, x, y, title }: { kind: CombatStatus; x: number; y: number; title?: string }) {
+  const { mark, label } = combatStatuses[kind]
+  return <g className="sect-status-seal" data-status={kind} transform={`translate(${x},${y})`}>
+    <title>{title ?? label}</title>
+    <path d="M-6 -9 H6 L10 -4 V5 L5 9 H-5 L-10 5 V-4Z" />
+    <text y="4">{mark}</text>
+  </g>
+}
 
 export function SupportLegend({ showCoverage, onCoverageChange }: {
   showCoverage: boolean
@@ -135,13 +157,15 @@ function activate(e: KeyboardEvent<SVGGElement>, call: () => void) {
   }
 }
 
-function HealthBar({ hp, maxHp, y, width, enemy = false, barrier = false }: {
-  hp: number; maxHp: number; y: number; width: number; enemy?: boolean; barrier?: boolean
+function HealthBar({ hp, maxHp, y, width, enemy = false, barrier = 0 }: {
+  hp: number; maxHp: number; y: number; width: number; enemy?: boolean; barrier?: number
 }) {
   return <g transform={`translate(${-width / 2},${y})`} className={enemy ? 'sect-health sect-health-enemy' : 'sect-health'}>
     <rect width={width} height="5" rx="2.5" />
     <rect width={width * Math.max(0, Math.min(1, hp / maxHp))} height="3" x="0" y="1" rx="1.5" className="sect-health-fill" />
-    {barrier && <path d={`M0 -2 H${width}`} className="sect-health-barrier" />}
+    {barrier > 0 && <path d={`M0 -2 H${width * Math.min(1, barrier / maxHp)}`} className="sect-health-barrier">
+      <title>{`护罩 ${Math.ceil(barrier)} 点`}</title>
+    </path>}
   </g>
 }
 
@@ -184,7 +208,8 @@ function DiscipleFigure({ unit, casting, hit, targetRight }: { unit: BattleUnit;
     </g>
     <circle cx="25" cy="-9" r="8" className="sect-actor-seal" />
     <text x="25" y="-5.2" className="sect-map-seal sect-actor-mark">{mark}</text>
-    <HealthBar hp={unit.hp} maxHp={unit.maxHp} y={10} width={39} barrier={guard} />
+    {guard && <StatusSeal kind="barrier" x={-27} y={-8} title={`护罩 ${Math.ceil(unit.barrier)} 点`} />}
+    <HealthBar hp={unit.hp} maxHp={unit.maxHp} y={10} width={39} barrier={unit.barrier} />
   </g>
 }
 
@@ -196,11 +221,33 @@ function EnemyFigure({ enemy, point, tick, striking }: { enemy: BattleEnemy; poi
   const hit = tick - enemy.lastHitTick < 2
   const controlled = enemy.controlTicks > 0
   const casting = enemy.castTicks > 0
+  const frosted = isFrosted(enemy, tick)
+  const burning = (enemy.burnUntil ?? -1) >= tick
+  const variant = enemy.bossVariant
+  const siphonShield = (enemy.bossShieldTicks ?? 0) > 0
+  const status = [
+    marked && '破抗印',
+    frosted && '寒锋印',
+    burning && '灼烧',
+    enemy.escort && '首领护卫',
+    casting && '正在读条',
+    casting && enemy.bossTargetPad != null && `冲锋目标为 ${enemy.bossTargetPad + 1} 号阵台`,
+    enemy.bossProtected && '受护卫保护',
+    variant === 'guardian' && !enemy.bossProtected && '护阵已解除',
+    siphonShield && '汲取护罩生效',
+  ].filter(Boolean)
+  const name = variant ? BOSS_ENCOUNTERS[variant].name : ENEMY_NAMES[enemy.kind]
   return <g className="sect-actor sect-map-enemy" style={{ transform: `translate(${point.x}px,${point.y}px)` }}
-    data-hit={hit} data-casting={casting} data-controlled={controlled} aria-label={ENEMY_NAMES[enemy.kind] + (marked ? '，破抗印' : '')}>
+    data-hit={hit} data-casting={casting} data-controlled={controlled} data-encounter={variant}
+    role="img" aria-label={[name, ...status].join('，')}>
     <ellipse rx={barWidth * .48} ry="5" fill="#152a24" opacity=".55" />
+    {variant === 'guardian' && <ellipse className="sect-guardian-ward" data-protected={Boolean(enemy.bossProtected)}
+      rx="38" ry="13" />}
+    {enemy.escort && <ellipse className="sect-escort-ring" rx={barWidth * .57} ry="8" />}
     {marked && <path className="sect-support-mark-ring" d={`M0 -8 ${barWidth * .65} 0 0 8 ${-barWidth * .65} 0Z`} />}
     {controlled && <ellipse className="sect-enemy-controlled" rx={barWidth * .57} ry="7" />}
+    {frosted && <path className="sect-frost-shards" d="M-17 3 -21 -5 -15 -3 -12 4 M12 4 16 -5 22 -7 19 3" />}
+    {burning && <path className="sect-burn-embers" d="M-18 -8 -21 -14 -16 -16 -14 -12 Z M17 -8 15 -12 20 -17 22 -12Z" />}
     {casting && <ellipse className="sect-enemy-cast-ring" rx={barWidth * .7} ry="9" />}
     <g className="sect-enemy-pose" data-moving={!controlled && !casting && !striking}
       style={{ animationDelay: -(enemy.id % 7) * 89 + 'ms' }}>
@@ -210,12 +257,49 @@ function EnemyFigure({ enemy, point, tick, striking }: { enemy: BattleEnemy; poi
         x={-(width + 6) / 2} y={-height} width={width + 6} height={height} preserveAspectRatio="xMidYMax meet" />
     </g>
     {enemy.shielded && <path className="sect-enemy-shield" d={`M-19 -5 Q-31 ${-height * .43} -13 ${-height * .75}`} />}
+    {siphonShield && <path className="sect-siphon-shield" d="M-29 -6 Q-40 -44 0 -69 Q40 -44 29 -6" />}
     <HealthBar hp={enemy.hp} maxHp={enemy.maxHp} y={-height - 7} width={barWidth} enemy />
+    {variant && <StatusSeal kind={variant} x={0} y={-height + 11}
+      title={variant === 'guardian' && !enemy.bossProtected ? '护阵已解除' : undefined} />}
+    {enemy.escort && <StatusSeal kind="escort" x={barWidth / 2 + 11} y={-height - 5} />}
     {marked && <SupportBadge kind="mark" x={-barWidth / 2 - 10} y={-height - 5} />}
+    {frosted && <StatusSeal kind="frost" x={-barWidth / 2 - 10} y={-height + (marked ? 16 : -5)} />}
+    {burning && <StatusSeal kind="burn" x={barWidth / 2 + 11} y={-height + (casting || enemy.escort ? 23 : -5)} />}
+    {siphonShield && <StatusSeal kind="barrier" x={-barWidth / 2 - 10} y={-height + (frosted || marked ? 36 : -5)}
+      title="汲取护罩 · 暂时降低所受伤害" />}
     {casting && <g className="sect-enemy-alarm"  transform={`translate(${barWidth / 2 + 9},${-height + 2})`}>
       <path d="M0 -10 9 6 H-9Z" />
       <text y="4" className="sect-map-seal">!</text>
     </g>}
+  </g>
+}
+
+function ChargeTelegraph({ enemy, from }: { enemy: BattleEnemy; from: Point }) {
+  const pad = enemy.bossTargetPad == null ? undefined : PADS[enemy.bossTargetPad]
+  const road = project(CELLS[enemy.cell])
+  const target = pad ? project(pad) : road
+  const line = `M${from.x} ${from.y - 28} L${position(road)} L${position(target)}`
+  return <g className="sect-charge-telegraph" data-encounter="charger">
+    <title>{pad ? `冲锋目标 · ${pad.id + 1} 号阵台` : '冲锋目标 · 道格'}</title>
+    <path className="sect-charge-backdrop" d={line} />
+    <path className="sect-charge-line" d={line} />
+    <path className="sect-charge-cell" d="M0 -13 20 0 0 13 -20 0Z" transform={`translate(${position(road)})`} />
+    {pad && <g transform={`translate(${position(target)})`}>
+      <ellipse className="sect-charge-cell" rx="32" ry="15" />
+      <path className="sect-charge-reticle" d="M-13 -8 -7 -3 M13 -8 7 -3 M-13 8 -7 3 M13 8 7 3" />
+    </g>}
+  </g>
+}
+
+function SiphonLink({ from, to, preview = false }: { from: Point; to: Point; preview?: boolean }) {
+  const end = { x: to.x, y: to.y - 29 }
+  const control = { x: (from.x + end.x) / 2, y: Math.min(from.y, end.y) - 16 }
+  const angle = Math.atan2(end.y - control.y, end.x - control.x) * 180 / Math.PI
+  const line = `M${from.x} ${from.y - 13} Q${position(control)} ${position(end)}`
+  return <g className="sect-siphon-link" data-preview={preview}>
+    <path className="sect-siphon-track" d={line} />
+    <path className="sect-siphon-current" d={line} />
+    <path className="sect-siphon-arrow" d="M-9 -4 0 0 -9 4Z" transform={`translate(${position(end)}) rotate(${angle})`} />
   </g>
 }
 
@@ -226,7 +310,8 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
   const arc = `M${from.x} ${from.y - 22} Q${mid} ${Math.min(from.y, to.y) - 55} ${to.x} ${to.y - 13}`
   const kind = effect.kind
   const role = effect.role
-  const color = spellColors[kind] ?? (role ? roles[role].color : '#ffd88f')
+  const siphon = kind === 'enemy-cast' && effect.bossVariant === 'siphon'
+  const color = siphon ? '#c7b9ff' : spellColors[kind] ?? (role ? roles[role].color : '#ffd88f')
   const displaced = effect.displacedFrom && effectPoint(effect.displacedFrom)
   return <g className="sect-fx" data-kind={kind} data-role={role} style={{ '--sect-fx-color': color } as CSSProperties}>
     {(kind === 'sword' || kind === 'mountain' || kind === 'guard' || kind === 'legacy') && <g transform={`translate(${position(to)})`}>
@@ -267,6 +352,9 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
         <path className="sect-fx-stroke" d="M-21 0 0 -8 21 0 0 8Z M-15 0 H15 M0 -5 V5" />
       </g>
     </>}
+    {kind === 'burn' && <g transform={`translate(${position(to)})`}>
+      <path className="sect-burn-embers" d="M-12 -6 Q-19 -17 -8 -24 Q-10 -15 -4 -14 Q-5 -24 4 -31 Q3 -23 9 -19 Q17 -11 10 -6Z" />
+    </g>}
     {(kind === 'mark' || kind === 'haste' || kind === 'rescue') && <>
       <path className="sect-support-cast" d={arc} />
       <g transform={`translate(${position(to)})`}>
@@ -274,7 +362,8 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
         {effect.healing !== undefined && <text y="-22" className="sect-fx-damage sect-support-heal">+{Math.round(effect.healing)}</text>}
       </g>
     </>}
-    {(kind === 'enemy-attack' || kind === 'enemy-cast') && <>
+    {siphon && effect.from.type === 'pad' && <SiphonLink from={from} to={to} />}
+    {!siphon && (kind === 'enemy-attack' || kind === 'enemy-cast') && <>
       <path className="sect-fx-trail" d={arc} pathLength="1" />
       <g transform={`translate(${position(to)})`}>
         <ellipse rx="22" ry="8" className="sect-fx-halo" />
@@ -331,7 +420,9 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
   const strikingEnemies = new Set<number>()
   for (const effect of effects) {
     if (state.elapsedTicks - effect.tick >= 4) continue
-    if (effect.from.type === 'pad') castPads.set(effect.from.padId, effectPoint(effect.to).x > effectPoint(effect.from).x)
+    if (effect.from.type === 'pad' && effect.bossVariant !== 'siphon') {
+      castPads.set(effect.from.padId, effectPoint(effect.to).x > effectPoint(effect.from).x)
+    }
     if (effect.from.type === 'enemy') strikingEnemies.add(effect.from.id)
   }
 
@@ -395,6 +486,16 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
           </g>
         })}
       </g>}
+      <g className="sect-boss-telegraphs" aria-hidden="true" pointerEvents="none">
+        {enemies.map(({ enemy, point }) => {
+          if (enemy.castTicks <= 0) return null
+          if (enemy.bossVariant === 'charger') return <ChargeTelegraph key={enemy.id} enemy={enemy} from={point} />
+          if (enemy.bossVariant !== 'siphon') return null
+          const next = CELLS[enemy.cell].next
+          return PADS.filter(pad => (units.get(pad.id)?.barrier ?? 0) > 0 && pad.cells.some(cell => cell === enemy.cell || cell === next))
+            .map(pad => <SiphonLink key={`${enemy.id}-${pad.id}`} from={project(pad)} to={point} preview />)
+        })}
+      </g>
       <g pointerEvents="none">
         {figures.map(figure => 'enemy' in figure
           ? <EnemyFigure key={figure.key} enemy={figure.enemy} point={figure.point} tick={state.tick} striking={strikingEnemies.has(figure.enemy.id)} />
@@ -420,7 +521,8 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
         return <g key={p.id} transform={`translate(${position(project(p))})`} role="button" tabIndex={0}
           aria-pressed={selectedPad === p.id}
           aria-label={'阵台' + (p.id + 1) + (unit ? '，' + unit.disciple.name + '，' + ROLE_INFO[unit.disciple.role].name +
-            (auras.has(unit) ? '，增幅阵' : '') + (state.stageId && unit.hasteTicks > 0 ? '，提速丹' : '') : '，空位')}
+            (auras.has(unit) ? '，增幅阵' : '') + (state.stageId && unit.hasteTicks > 0 ? '，提速丹' : '') +
+            (unit.barrier > 0 ? `，护罩 ${Math.ceil(unit.barrier)} 点` : '') : '，空位')}
           className="sect-map-control" onKeyDown={e => activate(e, () => onPad(p.id))} onClick={() => onPad(p.id)}>
           <ellipse rx="27" ry="14" className="focus-ring" />
           <ellipse className="sect-pad-hit" cy="0" rx="27" ry="18" fill="transparent" />
@@ -431,7 +533,7 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
         if (!unit) return null
         const { id, name } = unit.disciple
         return <g key={id} transform={`translate(${position(project(p))})`} role="button" tabIndex={0}
-          aria-label={`${targetMode === 'unit' ? '施术目标' : '选择弟子'} ${name}`}
+          aria-label={`${targetMode === 'unit' ? '施术目标' : '选择弟子'} ${name}${unit.barrier > 0 ? `，护罩 ${Math.ceil(unit.barrier)} 点` : ''}`}
           className="sect-map-control" onKeyDown={event => activate(event, () => onUnit(id))} onClick={() => onUnit(id)}>
           <ellipse cy="-1" rx="27" ry="14" className="focus-ring" />
           <rect x="-22" y="-61" width="44" height="43" fill="transparent" />

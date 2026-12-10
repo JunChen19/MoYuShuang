@@ -87,7 +87,7 @@
 .sect-health-fill { fill: #b5ed84; stroke: none; }
 .sect-health-enemy { fill: #352627; stroke: #ffc39c55; }
 .sect-health-enemy .sect-health-fill { fill: #ffa276; }
-.sect-health-barrier { fill: none; stroke: #87edff; stroke-width: 1.7; }
+.sect-health-barrier { fill: none; stroke: #ffe2a0; stroke-width: 2; stroke-linecap: round; }
 .sect-actor-seal { fill: #253d37; stroke: var(--sect-actor-color); stroke-width: 1.3; }
 .sect-actor-mark { fill: var(--sect-actor-color); font-size: 11px; }
 
@@ -124,6 +124,72 @@
 .sect-enemy-cast-ring { fill: #c553343f; stroke: #ffa176; stroke-dasharray: 5 3; animation: sect-cast-ring 550ms ease-in-out infinite alternate; }
 .sect-enemy-alarm path { fill: #ffd594; stroke: #803c2a; stroke-width: 1.5; }
 .sect-enemy-alarm text { fill: #672c24; font-size: 15px; }
+
+[data-status="frost"] { --sect-status-color: #a9edff; }
+[data-status="burn"] { --sect-status-color: #ffad6e; }
+[data-status="barrier"] { --sect-status-color: #ffe2a0; }
+[data-status="charger"], [data-encounter="charger"] { --sect-status-color: #ffb28e; }
+[data-status="siphon"], [data-encounter="siphon"] { --sect-status-color: #c7b9ff; }
+[data-status="guardian"], [data-status="escort"], [data-encounter="guardian"] { --sect-status-color: #e5ed9b; }
+
+.sect-status-seal {
+  pointer-events: auto;
+}
+
+.sect-status-seal path {
+  fill: #223630;
+  stroke: var(--sect-status-color);
+  stroke-width: 1.5;
+}
+
+.sect-status-seal text {
+  fill: var(--sect-status-color);
+  text-anchor: middle;
+  font: 800 12px system-ui, sans-serif;
+}
+
+.sect-frost-shards { fill: #a9edff; stroke: #2a7287; stroke-width: 1; }
+.sect-burn-embers { fill: #ffad6e; stroke: #813626; stroke-width: 1.4; }
+
+.sect-charge-backdrop, .sect-charge-line, .sect-charge-reticle {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sect-charge-backdrop { stroke: #49262e; stroke-width: 7; opacity: .85; }
+.sect-charge-line { stroke: #ffe2bd; stroke-width: 3; stroke-dasharray: 8 4; }
+.sect-charge-reticle { stroke: #fff1cf; stroke-width: 2.7; }
+.sect-charge-cell { fill: #e863474d; stroke: var(--sect-status-color); stroke-width: 3; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sect-charge-line { animation: sect-charge-travel 600ms linear infinite; }
+}
+
+@keyframes sect-charge-travel { to { stroke-dashoffset: -12; } }
+
+.sect-siphon-track, .sect-siphon-current {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.sect-siphon-track { stroke: #3a2d60; stroke-width: 6; }
+.sect-siphon-current { stroke: #ded3ff; stroke-width: 3; }
+.sect-siphon-arrow { fill: #ded3ff; stroke: #3a2d60; stroke-width: 1; }
+.sect-siphon-link[data-preview="true"] { opacity: .8; }
+.sect-siphon-link[data-preview="true"] .sect-siphon-current { stroke-dasharray: 2 5; }
+.sect-siphon-link[data-preview="true"] .sect-siphon-track { stroke-width: 3.5; }
+.sect-siphon-shield { fill: #9883ff16; stroke: var(--sect-status-color); stroke-width: 2.6; stroke-dasharray: 7 3; }
+.sect-map-enemy[data-encounter="siphon"] .sect-enemy-cast-ring { fill: #9883ff24; stroke: var(--sect-status-color); }
+
+.sect-guardian-ward { fill: none; stroke: #efe2b0; stroke-width: 2; stroke-dasharray: 2 5; opacity: .6; }
+.sect-guardian-ward[data-protected="true"] { fill: #d5e27b28; stroke: var(--sect-status-color); stroke-width: 3; stroke-dasharray: none; opacity: 1; }
+.sect-escort-ring { fill: #d5e27b22; stroke: #e5ed9b; stroke-width: 2; stroke-dasharray: 6 3; }
+
+@media (max-width: 600px) {
+  .sect-status-seal path { stroke-width: 2; }
+  .sect-status-seal text { font-size: 14px; }
+}
 
 .sect-fx {
   animation: sect-fx-fade 620ms ease-out both;

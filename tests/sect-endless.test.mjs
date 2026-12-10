@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AUGMENTS, augmentMultiplier } from '../src/features/sect/augments.ts';
+import { AUGMENTS, augmentMultiplier, isSynergyAugment } from '../src/features/sect/augments.ts';
 import { getCampaignMaterials, getStage, isStageId } from '../src/features/sect/campaign.ts';
 import { getEndlessEnemyScale, makeCampaignWave, MAX_ENDLESS_WAVE_ENEMIES } from '../src/features/sect/combat-data.ts';
 import {
@@ -27,6 +27,7 @@ test('无尽波表随种子和波数变化，每五波有首领并限制同波�
     assert.ok(getEndlessEnemyScale(10)[stat] > getEndlessEnemyScale(1)[stat]);
   }
   const reloaded = JSON.parse(JSON.stringify({ ...createBattle(12345, [], 'endless'), wave: 51 }));
+  delete reloaded.encounterVersion;
   assert.deepEqual(getPreview(reloaded), plan(51));
 });
 
@@ -54,9 +55,11 @@ test('无尽模式通过战役末波后仍可继续，撤阵只结算已守波�
 });
 
 test('无尽增幅可在首轮之后继续择取，状态紧凑且叠加逐次递减', () => {
-  const chosen = Object.keys(AUGMENTS).map((id, index) =>
-    ({ id, wave: index * 3 + 1, ...(id === 'cleave' && { discipleId: '0' }) }));
-  let state = { ...createBattle(1, roles('sword'), 'endless'), wave: 25, completedWaves: 24, augmentChoices: chosen };
+  const baseAugments = Object.keys(AUGMENTS).filter(id => !isSynergyAugment(id));
+  const chosen = [...baseAugments, 'frost', 'frostShatter', 'frostLock', 'barrier', 'barrierEdge'].map((id, index) =>
+    ({ id, wave: (index + 1) * 3 + 1, ...(id === 'cleave' && { discipleId: '0' }) }));
+  const completedWaves = (chosen.length + 1) * 3;
+  let state = { ...createBattle(1, roles('sword'), 'endless'), wave: completedWaves + 1, completedWaves, augmentChoices: chosen };
   const offers = getAugmentOffers(state);
   assert.equal(offers.length, 3);
   assert.deepEqual(getAugmentOffers(JSON.parse(JSON.stringify(state))), offers);
@@ -64,7 +67,7 @@ test('无尽增幅可在首轮之后继续择取，状态紧凑且叠加逐次�
   state = chooseAugment(state, offers[0]);
   assert.equal(getAugmentOffers(state).length, 0);
   assert.equal(startWave(state).phase, 'battle');
-  for (let wave = 28; wave < 400; wave += 3) {
+  for (let wave = completedWaves + 4; wave < 400; wave += 3) {
     state = { ...state, wave, completedWaves: wave - 1 };
     state = chooseAugment(state, getAugmentOffers(state)[0]);
   }
@@ -95,10 +98,16 @@ test('常驻建筑和装备加成进入战斗，并在续局与临阵升级中�
   assert.ok(Math.abs(resumed.enemies[0].progress - 0.18) < 1e-9);
 });
 
-function defend(roster) {
+function defend(roster, legacy = false) {
   const positions = roster.map(({ id }, index) => ({ discipleId: id, padId: [11, 9, 10][index] }));
-  let state = applyFormation(createBattle(0, roster, 'endless'), positions);
-  while (state.phase === 'prepare' && state.wave <= 45) {
+  const initial = createBattle(0, roster, 'endless');
+  if (legacy) {
+    delete initial.encounterVersion;
+    delete initial.buildVersion;
+  }
+  let state = applyFormation(initial, positions);
+  const waveLimit = legacy ? 45 : 120;
+  while (state.phase === 'prepare' && state.wave <= waveLimit) {
     const offers = getAugmentOffers(state);
     if (offers.length) state = chooseAugment(state, offers.find(offer => offer.id === 'damage') ?? offers[0]);
     for (const type of ['range', 'damage', 'speed', 'tank']) {
@@ -119,11 +128,19 @@ function defend(roster) {
 }
 
 test('同一种子强化三剑修比单人守得更久，满境阵容仍终会失守', () => {
-  const solo = defend(roles('sword'));
-  const trio = defend(roles('sword', 'sword', 'sword'));
+  const solo = defend(roles('sword'), true);
+  const trio = defend(roles('sword', 'sword', 'sword'), true);
   assert.equal(solo.phase, 'lost');
   assert.equal(trio.phase, 'lost');
   assert.ok(solo.units[0].upgrades.damage === 3);
   assert.ok(trio.completedWaves > solo.completedWaves);
   assert.ok(trio.completedWaves > 15);
+});
+
+test('无尽战术波与流派增幅叠加，三人仍比单人守得更久且终会失守', () => {
+  const solo = defend(roles('sword'));
+  const trio = defend(roles('sword', 'sword', 'sword'));
+  assert.equal(solo.phase, 'lost');
+  assert.equal(trio.phase, 'lost');
+  assert.ok(trio.completedWaves > solo.completedWaves);
 });
