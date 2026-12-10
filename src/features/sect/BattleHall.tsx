@@ -1,4 +1,4 @@
-import { ArrowRight, Coins, Crosshair, Flame, Maximize, Minimize, Pause, Play, ScrollText, Shield, X } from 'lucide-react'
+import { ArrowRight, Coins, Crosshair, Flame, Maximize, Minimize, Pause, Play, ScrollText, Settings2, Shield, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
   applyFormation, chooseAugment, getSwordDamage, getGateMax, retreatBattle, getAugmentOffers, castLegacy, castSpell, configureUnit, getFormationCost, getPreview,
@@ -13,8 +13,10 @@ import { BOSS_ENCOUNTERS } from './combat'
 import { getStage } from './campaign'
 import { AugmentDraft } from './AugmentDraft'
 import { Battlefield, SupportLegend } from './Battlefield'
+import { EncounterReadout } from './EncounterReadout'
 import { StoneWorkshop } from './StoneWorkshop'
-import { DisciplePortrait, VARIANT_EFFECTS } from './SectHall'
+import { DisciplePortrait } from './DisciplePortrait'
+import { VARIANT_EFFECTS } from './SectHall'
 
 const legacyEffects = {
   sword: '破除一敌护盾并造成 150 点伤害',
@@ -89,7 +91,9 @@ export function BattleHall({ battle, onChange }: { battle: BattleState; onChange
       setExpanded(false)
     }
     if (event.key !== 'Tab') return
-    const controls = event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex="0"]')
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'summary, button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex="0"]',
+    )).filter(element => element.checkVisibility())
     const first = controls[0]
     const last = controls[controls.length - 1]
     const edge = event.shiftKey ? first : last
@@ -238,7 +242,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
   }, [automaticAction, augmentStrategy, seed, stageId, wave, stones, units, onChange])
 
   return <div className="sect-battle">
-    <header className="sect-wave-strip" aria-label="守山进度">
+    <header className="sect-wave-strip" aria-label="守山进度" data-low-gate={battle.gate <= getGateMax(battle) / 3}>
       <div className="sect-wave-title">
         <h1>{battle.stageId ? stage.name : '归山道'}</h1>
         <span>第 {battle.wave}{battle.stageId === 'endless' ? ' 层' : '/' + stage.waveCount + ' 波'} · {preparing ? '备战中' : battle.paused ? '已暂停' : '交战中'}</span>
@@ -247,7 +251,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
         {Array.from({ length: battle.stageId === 'endless' ? 0 : stage.waveCount }, (_, index) => <i className={index < battle.completedWaves ? 'is-complete' : index + 1 === battle.wave ? 'is-current' : ''} key={index} />)}
       </div>
       <div className="sect-meters sect-battle-meters" role="group" aria-label="山门资源">
-        <span><Shield size={15} aria-hidden="true" /> 耐久 <b>{battle.gate}/{getGateMax(battle)}</b></span>
+        <span className="sect-gate-meter"><Shield size={15} aria-hidden="true" /> 耐久 <b>{battle.gate}/{getGateMax(battle)}</b></span>
         <span><Coins size={15} aria-hidden="true" /> 灵石 <b>{battle.stones}</b></span>
         <span className="sect-kill-meter" aria-label={`累计击杀 ${kills}，距离下 1 灵石 ${KILLS_PER_STONE - kills % KILLS_PER_STONE} 击杀`}>
           击杀 <b>{kills}</b>
@@ -273,40 +277,43 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
         {expanded ? '退出放大' : '放大战场'}
       </button>
     </header>
-    {pressure && <p className="sect-pressure">本层敌情 · 气血 ×{pressure.health.toFixed(1)} · 伤害 ×{pressure.damage.toFixed(1)} · 移速 ×{pressure.speed.toFixed(2)} · 每五层首领压阵</p>}
-    <div className="sect-auto-bar">
-      <label className="sect-check"><input type="checkbox" checked={automatic} onChange={event => setAutomatic(event.target.checked)} />自动开波</label>
-      <label className="sect-check"><input type="checkbox" checked={automaticAugment} onChange={event => setAutomaticAugment(event.target.checked)} />自动随机选择增幅</label>
-      {automaticAugment && <label className="sect-select sect-auto-strategy">自动增幅策略
-        <select value={augmentStrategy} onChange={event => setAugmentStrategy(event.target.value as 'random' | 'follow-build')}>
-          <option value="random">随机选择</option><option value="follow-build">优先当前流派</option>
-        </select>
-      </label>}
-      <small role="status">{automaticAction === 'augment' ? countdown + (augmentStrategy === 'follow-build' ? ' 秒后优先选择流派增幅' : ' 秒后随机选择增幅')
-        : automaticAction === 'wave' ? countdown + ' 秒后开战，选弟子或台位可暂缓'
-          : waitingForChoice ? automaticAugment ? '自动随机选择增幅已暂缓' : '请先选择增幅'
-            : automatic ? '备战操作完成后倒计时，首波手动开始' : '每波手动开始'}</small>
-      {battle.stageId === 'endless' && <button type="button" className="sect-button" onClick={() => { setAutomatic(false); setRetreating(true); onChange(state => setPaused(state, true)) }}>撤回宗门</button>}
-      {retreating && <div className="sect-inline" role="group" aria-label="确认撤退">
-        <span>按已守住的 {battle.completedWaves} 层结算？</span>
-        <button className="sect-button" type="button" onClick={() => setRetreating(false)}>取消</button>
-        <button className="sect-button sect-button-main" type="button" onClick={() => onChange(retreatBattle)}>确认撤退并结算</button>
-      </div>}
-    </div>
-    {preview?.bossVariant && <section className="sect-boss-intel" aria-label="首领情报">
-      <strong>{BOSS_ENCOUNTERS[preview.bossVariant].name}</strong>
-      <p>{BOSS_ENCOUNTERS[preview.bossVariant].mechanic}</p>
-      <p className="sect-counter">应对 · {BOSS_ENCOUNTERS[preview.bossVariant].counter}</p>
-    </section>}
-    <AugmentDraft state={battle} onChoose={offer => onChange(state => chooseAugment(state, offer))} />
-    <div onFocusCapture={() => { setAutomatic(false); setAutomaticAugment(false) }}>
-      <StoneWorkshop battle={battle} onChange={onChange} selectedId={selectedId} />
+    {waitingForChoice && <AugmentDraft state={battle} onChoose={offer => onChange(state => chooseAugment(state, offer))} />}
+    <div className="sect-battle-tools">
+      <div onFocusCapture={() => { setAutomatic(false); setAutomaticAugment(false) }}>
+        <StoneWorkshop battle={battle} onChange={onChange} selectedId={selectedId} />
+      </div>
+      <details className="sect-commands">
+        <summary><Settings2 size={16} aria-hidden="true" />战场设置
+          {automaticAction && <b role="status">{countdown} 秒后{automaticAction === 'wave' ? '开战' : '选增幅'}</b>}
+        </summary>
+        <div className="sect-auto-bar">
+          <label className="sect-check"><input type="checkbox" checked={automatic} onChange={event => setAutomatic(event.target.checked)} />自动开波</label>
+          <label className="sect-check"><input type="checkbox" checked={automaticAugment} onChange={event => setAutomaticAugment(event.target.checked)} />自动随机选择增幅</label>
+          {automaticAugment && <label className="sect-select sect-auto-strategy">自动增幅策略
+            <select value={augmentStrategy} onChange={event => setAugmentStrategy(event.target.value as 'random' | 'follow-build')}>
+              <option value="random">随机选择</option><option value="follow-build">优先当前流派</option>
+            </select>
+          </label>}
+          <small role="status">{automaticAction === 'augment' ? countdown + (augmentStrategy === 'follow-build' ? ' 秒后优先选择流派增幅' : ' 秒后随机选择增幅')
+            : automaticAction === 'wave' ? countdown + ' 秒后开战，选弟子或台位可暂缓'
+              : waitingForChoice ? automaticAugment ? '自动随机选择增幅已暂缓' : '请先选择增幅'
+                : automatic ? '备战操作完成后倒计时，首波手动开始' : '每波手动开始'}</small>
+          {battle.stageId === 'endless' && <button type="button" className="sect-button" onClick={() => { setAutomatic(false); setRetreating(true); onChange(state => setPaused(state, true)) }}>撤回宗门</button>}
+          {retreating && <div className="sect-inline" role="group" aria-label="确认撤退">
+            <span>按已守住的 {battle.completedWaves} 层结算？</span>
+            <button className="sect-button" type="button" onClick={() => setRetreating(false)}>取消</button>
+            <button className="sect-button sect-button-main" type="button" onClick={() => onChange(retreatBattle)}>确认撤退并结算</button>
+          </div>}
+        </div>
+        {pressure && <p className="sect-pressure">本层敌情 · 气血 ×{pressure.health.toFixed(1)} · 伤害 ×{pressure.damage.toFixed(1)} · 移速 ×{pressure.speed.toFixed(2)}</p>}
+      </details>
     </div>
     <div className="sect-battle-grid">
       <section className="sect-panel sect-battlefield" aria-label="山门战场">
-        {preparing && preview && <p className="sect-intel-mobile">
-          <b>本波</b> {preview.wave <= 2 ? preview.groups.map(group => LANE_NAMES[group.lane] + ' ' + ENEMY_NAMES[group.kind] + '×' + group.count).join('、') : preview.title + ' · 共 ' + waveSize(preview) + ' 敌'}
-          {next && <> · <b>下波</b> {next.title}（{[...new Set(next.groups.map(group => LANE_NAMES[group.lane]))].join('、')}）</>}
+        {preview && <EncounterReadout battle={battle} preview={preview} />}
+        {preparing && preview && (next || preview.wave <= 2) && <p className="sect-intel-mobile">
+          {preview.wave <= 2 && <><b>布防</b> {preview.groups.map(group => LANE_NAMES[group.lane] + ' ' + ENEMY_NAMES[group.kind] + '×' + group.count).join('、')} </>}
+          {next && <><b>下波</b> {next.title}（{[...new Set(next.groups.map(group => LANE_NAMES[group.lane]))].join('、')}）</>}
         </p>}
         {expanded && <p className="sect-map-pan-hint">横向滑动查看整张战场</p>}
         <div className="sect-map-viewport" tabIndex={expanded ? 0 : undefined} aria-label={expanded ? '可横向滚动的战场' : undefined}>
@@ -315,7 +322,6 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
             targetMode={isCellSkill ? 'cell' : skill ? 'unit' : null} onPad={choosePad}
             onCell={id => { if (isCellSkill) setTarget(id) }} />
         </div>
-        {battle.stageId && <SupportLegend showCoverage={coverage} onCoverageChange={setCoverage} />}
         {preparing ? <div className="sect-map-action">
           <div>
             <strong>{pad === null ? unit ? '为' + unit.disciple.name + '选择石台' : '布阵' : '第 ' + (pad + 1) + ' 台'}</strong>
@@ -344,7 +350,11 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
             }}>确认布阵 <ArrowRight size={15} aria-hidden="true" /></button>}
           </div>}
         </div> : <div className="sect-spell-panel">
-          <h3><Flame size={17} aria-hidden="true" /> 宗主术</h3>
+          <h3><Flame size={17} aria-hidden="true" /> 宗主术
+            <span className="sect-qi-gauge" aria-label={'真元 ' + battle.qi + '/4'}>
+              真元 {Array.from({ length: 4 }, (_, i) => <i key={i} data-charged={i < battle.qi} />)}
+            </span>
+          </h3>
           <div className="sect-spells">
             {(Object.keys(spells) as Spell[]).map(id => {
               const { name, detail } = spells[id]
@@ -352,7 +362,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
               return <button className="sect-spell" data-skill={id} key={id} type="button" aria-pressed={skill === id}
                 onClick={() => { setSkill(skill === id ? null : id); setTarget(null) }} disabled={battle.paused || used || battle.qi < SPELL_COST[id]}>
                 <span className="sect-spell-icon"><img alt="" src={import.meta.env.BASE_URL + 'sect/art/fx-' + id + '.webp'} /></span>
-                <span className="sect-spell-name"><b>{name}</b><em>{used ? '本波已用' : SPELL_COST[id] + ' 真元'}</em></span>
+                <span className="sect-spell-name"><b>{name}</b><em>{used ? '本波已用' : battle.qi < SPELL_COST[id] ? '真元不足' : SPELL_COST[id] + ' 真元'}</em></span>
                 <small>{id === 'sword' ? '指定一格，每敌 ' + getSwordDamage(battle) + ' 伤害' : detail}</small>
               </button>
             })}
@@ -379,6 +389,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
             </div>
           </div>}
         </div>}
+        {battle.stageId && <SupportLegend showCoverage={coverage} onCoverageChange={setCoverage} />}
         {!preparing && recentLogs.length > 0 && <div className="sect-battle-log">
           <h3><ScrollText size={15} aria-hidden="true" /> 战况</h3>
           <ul>{recentLogs.map((log, index) => <li key={index}>{log.text}</li>)}</ul>
@@ -409,6 +420,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
         </section>
       </aside>
     </div>
+    {!waitingForChoice && <AugmentDraft state={battle} onChoose={offer => onChange(state => chooseAugment(state, offer))} />}
   </div>
 }
 

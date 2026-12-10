@@ -323,3 +323,75 @@ test('更新前已开战的存档继续原波表，下一波采用增援波表',
   const following = startWave({ ...resumed, phase: 'prepare', wave: wave + 1 });
   assert.deepEqual(getPreview(following), makeWave(seed, wave + 1));
 });
+
+test('贡献只记实际扣血与最后一击，跨存档和波次累计', () => {
+  const start = scenario(['sword'], [1], [spawn('mob', 1, { hp: 5 })]);
+  const after = stepBattle(start);
+  assert.equal(start.units[0].contribution.damage, 0);
+  assert.equal(after.units[0].contribution.damage, 5);
+  assert.equal(after.units[0].contribution.kills, 1);
+
+  const saved = JSON.parse(JSON.stringify(after));
+  const next = { ...startWave(saved), spawns: [], enemies: [
+    spawn('mob', 1, { hp: 30 }), spawn('shield', 2, { hp: 180, controlTicks: 5 }),
+  ] };
+  const cast = castSpell(next, 'sword', 1);
+  assert.deepEqual(cast.units[0].contribution, saved.units[0].contribution);
+  const fought = stepBattle(cast);
+  assert.equal(fought.units[0].contribution.damage, 5 + cast.enemies[0].hp - fought.enemies[0].hp);
+  assert.equal(fought.units[0].contribution.kills, 1);
+});
+
+test('实战贡献统计承伤、护盾吸收、实际治疗、控敌和打断', () => {
+  const target = spawn('mob', 1);
+  const before = scenario(['alchemist', 'body'], [0, 1], [target]);
+  const body = before.units[1];
+  body.hp = 2;
+  body.barrier = 3;
+  body.barrierTicks = 10;
+  const after = stepBattle(before);
+  assert.equal(after.units[0].contribution.healing, 35);
+  assert.equal(after.units[1].contribution.blockTicks, 1);
+  assert.equal(after.units[1].contribution.shieldAbsorbed, 3);
+  assert.equal(after.units[1].contribution.hpLost, 37 - after.units[1].hp);
+
+  const array = stepBattle(scenario(['array'], [1], [target]));
+  assert.equal(array.units[0].contribution.controlled, 1);
+  const talisman = stepBattle(scenario(['talisman'], [1], [spawn('breaker', 1, { castTicks: 3 })]));
+  assert.equal(talisman.units[0].contribution.interrupts, 1);
+});
+
+test('余烬延迟伤害归给原施术弟子，历史存档不补造贡献', () => {
+  const state = scenario(['mage'], [1], [spawn('mob', 1, { hp: 30, controlTicks: 20 })]);
+  state.units[0].specialization = 'mage-embers';
+  const attacked = stepBattle(state);
+  assert.equal(attacked.units[0].contribution.damage, 28);
+  const finished = stepBattle(attacked, 5);
+  assert.equal(finished.units[0].contribution.damage, 30);
+  assert.equal(finished.units[0].contribution.kills, 1);
+
+  const old = JSON.parse(JSON.stringify(state));
+  delete old.units[0].contribution;
+  const resumed = stepBattle(old, 6);
+  assert.equal(resumed.completedWaves, 1);
+  assert.equal(resumed.units[0].contribution, undefined);
+  assert.equal(startWave(resumed).units[0].contribution, undefined);
+});
+
+test('关卡贡献记录实际增幅普攻、施加符印和派发提速丹', () => {
+  const enemy = spawn('breaker', 1, { cell: 1, controlTicks: 10, castTicks: 4 });
+  const state = scenario(['array', 'sword', 'alchemist'], [0, 1, 2], [enemy]);
+  const [array, sword, alchemist] = state.units;
+  alchemist.config.tonic = 'haste';
+  array.skillCooldown = 20;
+  const after = stepBattle({ ...state, stageId: 'mountain' });
+  assert.ok(after.units[0].contribution.auraAttacks > 0);
+  assert.ok(after.units[1].contribution.damage > 22);
+  assert.equal(sword.contribution.damage, 0);
+  assert.equal(after.units[2].contribution.hasteDoses, 1);
+  assert.equal(after.units[1].hasteTicks, 75);
+
+  const marked = stepBattle({ ...scenario(['talisman'], [1], [enemy]), stageId: 'mountain' });
+  assert.equal(marked.units[0].contribution.marks, 1);
+  assert.equal(marked.units[0].contribution.interrupts, 1);
+});

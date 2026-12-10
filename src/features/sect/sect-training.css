@@ -1,0 +1,119 @@
+.sect-roster .sect-roster-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  align-items: start;
+}
+
+.sect-roster .sect-training-card {
+  gap: 11px;
+  padding: 13px;
+  background:
+    radial-gradient(ellipse at 0 0, var(--role-shadow), transparent 75%),
+    linear-gradient(150deg, #192822, #10201c 85%);
+}
+
+.sect-training-card:focus-within { border-color: var(--role-accent); }
+.sect-training-card .sect-training-person { gap: 10px; padding-bottom: 10px; }
+.sect-training-person .sect-portrait { width: 54px; height: 54px; }
+.sect-training-realm {
+  margin-inline-start: auto;
+  padding: 3px 7px;
+  border: 1px solid #e7ba7b90;
+  border-radius: 3px;
+  background: #e7ba7b14;
+  color: var(--sect-gold);
+  font: 700 .85rem var(--sect-serif);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+
+.sect-training-path {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sect-training-path li {
+  padding-block: 4px;
+  border-bottom: 2px solid #b7ccb635;
+  color: var(--sect-muted);
+  font-size: .72rem;
+  text-align: center;
+}
+.sect-training-path li[data-reached="true"] {
+  border-color: #78af91;
+  color: #bcddc8;
+}
+.sect-training-path li[aria-current="step"] {
+  border-color: var(--sect-gold);
+  color: var(--sect-gold);
+  font-weight: 700;
+  background: #f0cd8d14;
+}
+.sect-training-path li[data-next="true"] { border-bottom-style: dashed; }
+.sect-training-branch { color: var(--role-accent); font-size: .83rem; }
+
+.sect-training-health {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid #b7ccb63b;
+  border-radius: 6px;
+  background: #07171280;
+}
+.sect-training-health div { flex: 1; min-width: 0; }
+.sect-training-health div:last-child:not(:first-child) { text-align: end; }
+.sect-training-health span { display: block; color: var(--sect-muted); font-size: .76rem; }
+.sect-training-health strong { font-size: 1.22rem; font-variant-numeric: tabular-nums; }
+.sect-training-health svg { color: #b5c7bc; flex: none; }
+.sect-training-health small { color: #bcebd0; font-size: .79rem; white-space: nowrap; }
+
+.sect-training-detail, .sect-training-max {
+  border: 1px solid #dcb47368;
+  border-radius: 6px;
+  background: #dcb4730c;
+}
+.sect-training-detail summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 50px;
+  padding: 7px 9px;
+  color: var(--sect-gold);
+  cursor: pointer;
+  list-style: none;
+}
+.sect-training-detail summary::-webkit-details-marker { display: none; }
+.sect-training-detail summary:hover { background: #dcb47312; }
+.sect-training-detail summary span { display: grid; gap: 2px; }
+.sect-training-detail summary strong { font: 700 .98rem var(--sect-serif); }
+.sect-training-detail summary small { font-size: .76rem; }
+.sect-training-detail summary svg { flex: none; }
+.sect-training-detail[open] summary svg { transform: rotate(180deg); }
+.sect-training-study { gap: 8px; padding: 8px 9px 9px; border-top: 1px solid #dcb47345; }
+.sect-training-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.sect-training-option {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 5px;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid #a6c7b04d;
+  border-radius: 5px;
+  background: #13271f;
+}
+.sect-training-option h4 {
+  margin: 0;
+  color: var(--role-accent);
+  font: 700 1rem var(--sect-serif);
+}
+.sect-training-study .sect-button { min-height: 42px; }
+.sect-training-option .sect-button { padding-inline: 4px; font-size: .76rem; }
+.sect-training-max { display: grid; gap: 4px; padding: 8px 9px; }
+.sect-training-max p { color: var(--sect-muted); font-size: .82rem; }
+.sect-training-max p:first-child { display: flex; align-items: center; gap: 6px; color: var(--sect-gold); }
+.sect-training-config { display: grid; gap: 5px; }
+.sect-training-config .sect-select { justify-content: space-between; }

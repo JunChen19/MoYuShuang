@@ -15,7 +15,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 56%, #11272408 30%, #142d2778 100%), linear-gradient(0deg, #1c392835, #132f2555);
+  background: radial-gradient(ellipse at 54% 53%, transparent 36%, #081d23b0 100%), linear-gradient(154deg, #8dd2d21c, transparent 32%, #0c242253 75%);
   pointer-events: none;
 }
 
@@ -109,7 +109,7 @@
 .sect-actor[data-casting="true"][data-role="talisman"] .sect-disciple-art { transform: translate(-3px, -4px) rotate(-5deg); }
 .sect-actor[data-casting="true"][data-role="alchemist"] .sect-disciple-art { transform: translateY(-4px) scale(.97, 1.05); }
 .sect-map-enemy[data-casting="true"] .sect-enemy-art { filter: drop-shadow(0 0 6px #ff986b); transform: scale(1.06); }
-.sect-map .sect-actor[data-hit="true"] image { filter: brightness(1.55) drop-shadow(0 0 3px #ffac7b); }
+.sect-map .sect-actor[data-hit="true"] image { filter: brightness(1.35) contrast(1.08) drop-shadow(1px 0 2px #ffac7b); }
 .sect-map .sect-map-enemy[data-hit="true"] image { transform: translateX(-2px) rotate(-4deg); }
 
 .sect-guard-aura, .sect-legacy-aura, .sect-enemy-controlled, .sect-enemy-cast-ring, .sect-enemy-shield {
@@ -191,76 +191,6 @@
   .sect-status-seal text { font-size: 14px; }
 }
 
-.sect-fx {
-  animation: sect-fx-fade 620ms ease-out both;
-}
-
-.sect-fx[data-kind="sword"], .sect-fx[data-kind="guard"], .sect-fx[data-kind="legacy"], .sect-fx[data-kind="mountain"] {
-  animation-duration: 700ms;
-}
-
-.sect-fx-halo, .sect-fx-stroke, .sect-fx-trail {
-  fill: none;
-  stroke: var(--sect-fx-color);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2.3;
-  filter: drop-shadow(0 0 3px var(--sect-fx-color));
-}
-
-.sect-fx-trail, .sect-fx-trail-glow {
-  stroke-dasharray: 1;
-  animation: sect-fx-travel 220ms ease-out both;
-}
-
-.sect-fx-trail-glow {
-  fill: none;
-  stroke: #fff2f5;
-  stroke-width: 1.2;
-  stroke-linecap: round;
-  opacity: .9;
-}
-
-.sect-fx-sparks {
-  fill: var(--sect-fx-color);
-  filter: drop-shadow(0 0 3px var(--sect-fx-color));
-}
-
-.sect-fx-tonic, .sect-fx-paper, .sect-fx-flame {
-  fill: color-mix(in srgb, var(--sect-fx-color) 38%, transparent);
-  stroke: var(--sect-fx-color);
-  stroke-width: 2;
-}
-
-.sect-fx-paper { fill: #ffd491; }
-.sect-fx-ink { stroke: #ab5430; stroke-width: 1.1; }
-.sect-fx-slash, .sect-fx-defeat {
-  fill: var(--sect-fx-color);
-  filter: drop-shadow(0 0 5px var(--sect-fx-color));
-}
-
-.sect-fx-damage {
-  fill: #fff1d0;
-  stroke: #422a20;
-  stroke-width: 3.2;
-  stroke-linejoin: round;
-  paint-order: stroke;
-  text-anchor: middle;
-  font: 800 15px system-ui, sans-serif;
-  animation: sect-fx-rise 620ms ease-out both;
-}
-
-.sect-fx-damage[data-defeated="true"] { fill: #ffde94; }
-
-
-@keyframes sect-fx-fade {
-  0% { opacity: .45; }
-  18%, 44% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-@keyframes sect-fx-rise { to { transform: translateY(-23px); } }
-@keyframes sect-fx-travel { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes sect-cast-ring { to { opacity: .4; } }
 
 @media (max-width: 600px) {
@@ -269,29 +199,12 @@
   .sect-actor-mark { font-size: 15px; }
   .sect-pad-hit { rx: 33px; ry: 29px; }
   .sect-cell-hit { r: 35px; }
-  .sect-fx-damage { font-size: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sect-map-enemy, .sect-disciple-position, .sect-disciple-art, .sect-enemy-art { transition: none; }
   .sect-map .sect-actor[data-casting] image, .sect-map .sect-actor[data-hit] image { transform: none; }
-  .sect-fx-trail, .sect-fx-trail-glow, .sect-fx-damage, .sect-enemy-cast-ring { animation: none; }
-  .sect-fx { animation-timing-function: step-end; }
-}
-
-.sect-spell-impact { transform-box: fill-box; transform-origin: center bottom; }
-@media (prefers-reduced-motion: no-preference) {
-  .sect-spell-impact { animation: sect-manifest 620ms ease-out both; }
-  .sect-fx[data-kind="sword"] .sect-spell-impact { animation-name: sect-descend; }
-}
-@keyframes sect-manifest {
-  from { transform: scale(.62); opacity: .35; }
-  26% { transform: scale(1.04); opacity: 1; }
-  to { transform: scale(1); }
-}
-@keyframes sect-descend {
-  from { transform: translate(-11px, -21px); opacity: .1; }
-  30% { transform: translate(0, 0); opacity: 1; }
+  .sect-enemy-cast-ring { animation: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -364,16 +277,6 @@
   stroke-width: 1.9;
 }
 
-.sect-support-cast {
-  fill: none;
-  stroke: var(--sect-fx-color);
-  stroke-width: 2.7;
-  stroke-linecap: round;
-  stroke-dasharray: 2 5;
-}
-
-.sect-support-heal { fill: #ffec9c; }
-
 @media (max-width: 600px) {
   .sect-support-badge text { font-size: 12px; }
   .sect-support-badge > path, .sect-support-badge > rect { stroke-width: 2; }
@@ -391,3 +294,162 @@
 .sect-road-trap[data-triggered="true"] .sect-trap-pulse { opacity: .8; animation: sect-trap-trigger .3s ease-out infinite; }
 @keyframes sect-trap-trigger { from { transform: scale(.8); opacity: .8; } to { transform: scale(1.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sect-road-trap[data-triggered="true"] .sect-trap-pulse { animation: none; } }
+
+.sect-array-aura { fill: #97efab24; stroke: #b0f0bc; stroke-opacity: .51; stroke-width: 1.3; stroke-dasharray: 7 3; }
+
+.sect-map { --sect-fx-rate: 1; }
+.sect-map[data-speed="2"] { --sect-fx-rate: .5; }
+.sect-map[data-speed="3"] { --sect-fx-rate: .3333; }
+
+.sect-vfx {
+  --sect-vfx-delay: calc(var(--sect-fx-contact) * var(--sect-fx-rate));
+  --sect-vfx-sustain: calc(390ms * var(--sect-fx-rate));
+  --sect-vfx-short: calc(280ms * var(--sect-fx-rate));
+}
+
+.sect-vfx-impact, .sect-vfx-ground, .sect-vfx-value { opacity: 0; }
+.sect-vfx-impact { animation: sect-vfx-contact var(--sect-vfx-sustain) var(--sect-vfx-delay) ease-out both; }
+.sect-vfx-ground { animation: sect-vfx-ground var(--sect-vfx-sustain) var(--sect-vfx-delay) ease-out both; }
+.sect-vfx-pool { fill: var(--sect-fx-pool); }
+.sect-vfx-projectile {
+  offset-distance: 0%;
+  offset-anchor: 0 0;
+  animation: sect-vfx-flight calc(var(--sect-fx-flight) * var(--sect-fx-rate)) cubic-bezier(.36,.07,.72,.91) both;
+}
+.sect-vfx-echo { opacity: .6; }
+.sect-vfx-wake {
+  fill: none;
+  stroke: var(--sect-fx-color);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-dasharray: .34 1;
+  animation: sect-vfx-wake var(--sect-vfx-delay) ease-in both;
+}
+.sect-vfx-seal-outer {
+  fill: color-mix(in srgb, var(--sect-fx-shade) 28%, transparent);
+  stroke: var(--sect-fx-color);
+  stroke-width: 2.1;
+}
+.sect-vfx-seal-line { stroke: var(--sect-fx-color); stroke-width: 1.45; }
+.sect-vfx-hot-line {
+  fill: none;
+  stroke: var(--sect-fx-light);
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sect-vfx-cracks {
+  fill: none;
+  stroke: var(--sect-fx-light);
+  stroke-width: 1.4;
+  paint-order: stroke;
+}
+.sect-vfx-shockwave {
+  fill: none;
+  stroke: var(--sect-fx-color);
+  stroke-width: 2;
+  transform-origin: 0 0;
+  animation: sect-vfx-shockwave var(--sect-vfx-short) var(--sect-vfx-delay) ease-out both;
+}
+.sect-vfx-blade-slash { fill: var(--sect-fx-color); opacity: .61; }
+.sect-vfx-impact-swipe { fill: var(--sect-fx-shade); stroke: var(--sect-fx-color); stroke-width: 1.3; opacity: .85; }
+.sect-vfx-glint { fill: var(--sect-fx-light); }
+.sect-vfx-shard { animation: sect-vfx-scatter var(--sect-vfx-sustain) var(--sect-vfx-delay) cubic-bezier(.2,.7,.38,1) both; }
+.sect-vfx-spark { fill: var(--sect-fx-light); }
+.sect-vfx-rubble { fill: var(--sect-fx-shade); stroke: var(--sect-fx-color); stroke-width: 1.3; }
+.sect-vfx-manifest {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: sect-vfx-manifest var(--sect-vfx-short) var(--sect-vfx-delay) ease-out both;
+}
+.sect-vfx[data-style="rain"] .sect-vfx-manifest { animation-name: sect-vfx-swordfall; }
+.sect-vfx-dome { stroke-width: 2.7; }
+.sect-vfx-aurora { fill: var(--sect-fx-color); fill-opacity: .31; }
+.sect-vfx-plus, .sect-vfx-crystal, .sect-vfx-bolt {
+  fill: var(--sect-fx-light);
+  stroke: var(--sect-fx-color);
+  stroke-width: 1.4;
+}
+.sect-vfx-crystal { fill-opacity: .82; }
+.sect-vfx-bolt { stroke-width: 2.4; }
+
+.sect-vfx-value {
+  fill: #ffefd7;
+  stroke: #281c1e;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  font: 800 14px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  animation: sect-vfx-value calc(440ms * var(--sect-fx-rate)) var(--sect-vfx-delay) ease-out both;
+}
+.sect-vfx-value[data-defeated="true"] { fill: #ffda8e; font-size: 17px; }
+.sect-vfx-value[data-heal="true"] { fill: #dcffa6; }
+.sect-vfx[data-kind="burn"] .sect-vfx-value { fill: #ffb47e; font-size: 12px; }
+
+@keyframes sect-vfx-flight {
+  from { offset-distance: 0%; opacity: 0; }
+  19%, 78% { opacity: 1; }
+  to { offset-distance: 100%; opacity: 0; }
+}
+@keyframes sect-vfx-wake {
+  from { stroke-dashoffset: .34; opacity: 0; }
+  40% { opacity: .68; }
+  to { stroke-dashoffset: -1; opacity: 0; }
+}
+@keyframes sect-vfx-contact {
+  from { opacity: 0; }
+  10% { opacity: 1; }
+  53% { opacity: .74; }
+  to { opacity: 0; }
+}
+@keyframes sect-vfx-ground {
+  from { opacity: 0; transform: scale(.75); }
+  20% { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.12); }
+}
+@keyframes sect-vfx-shockwave {
+  from { transform: scale(.55); opacity: .88; }
+  to { transform: scale(1.22); opacity: 0; }
+}
+@keyframes sect-vfx-scatter {
+  from { transform: translate(calc(var(--sect-fx-x) * -1.4), calc(var(--sect-fx-y) * -1.4)); opacity: .2; }
+  26% { opacity: 1; }
+  to { transform: translate(var(--sect-fx-x), var(--sect-fx-y)); opacity: .24; }
+}
+@keyframes sect-vfx-manifest {
+  from { transform: scale(.76, .65); }
+  28% { transform: scale(1.04, 1.02); }
+}
+@keyframes sect-vfx-swordfall {
+  from { transform: translate(-17px, -32px) scale(.8); }
+  25% { transform: translate(0, 0) scale(1.03); }
+}
+@keyframes sect-vfx-value {
+  from { transform: translateY(3px); opacity: 0; }
+  16% { opacity: 1; }
+  58% { opacity: 1; }
+  to { transform: translateY(-20px); opacity: 0; }
+}
+@keyframes sect-vfx-still {
+  from { opacity: .87; }
+  to { opacity: 0; }
+}
+
+@supports not (offset-path: path("M0 0L10 10")) {
+  .sect-vfx-projectile { display: none; }
+}
+
+@media (max-width: 600px) {
+  .sect-vfx-extra { display: none; }
+  .sect-vfx-value { font-size: 18px; }
+  .sect-vfx-value[data-defeated="true"] { font-size: 20px; }
+  .sect-vfx[data-kind="burn"] .sect-vfx-value { font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sect-vfx-flight, .sect-vfx-shards, .sect-vfx-shockwave { display: none; }
+  .sect-vfx-manifest { animation: none; }
+  .sect-vfx-impact, .sect-vfx-ground, .sect-vfx-value { animation: sect-vfx-still var(--sect-vfx-sustain) ease-out both; }
+}

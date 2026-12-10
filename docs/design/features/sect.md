@@ -163,3 +163,22 @@
 应急支援按每五波一段计算，修门每次8灵石恢复一点耐久，每段限两次；救援每段一次，首回20灵石，每累计救援一次增加10灵石，恢复60%最大气血并回到待布阵，仍需正常支付部署费用。补充真元每次6灵石、每波限两次，最多到四点。倒地记录仍保留在战报，重复倒地可分别回看。
 
 自动购买默认关闭。开启后，每次正常开波前以扣除预留后的预算先按路格顺序补充已建路阵，再精炼指定弟子和方向，买到无法负担下一级为止。不会自动研习专精或调用救援。聚焦工坊会关闭自动开波和自动选增幅，供玩家完成操作后自行重新开启。
+
+## 培养预览、战报与临场读图
+
+名册复用出征配置计算当前与下阶最大气血，包含灵树和已装备法器。筑基并列展示两脉，后续三境分别预告功法变式、逐波换式和职业传承。每次突破仍消耗现有历练材料。
+
+新出征逐弟子记录实际扣血、末击、损失气血与护盾吸收。体修的阻敌秒数按被有效挡住的每名敌人分别累计，阵法贡献按生效的增幅普攻计次，符印和打断、丹药的有效治疗与提速发放分别记录。术法、机关和全队灼烧另行结算。复盘根据实际漏敌或倒地记录给出下局布阵提示。领取后可从宗门再次查看最近一份已结算战报，旧战局缺少贡献记录时仅展示已知信息。
+
+战场优先展示波次、来敌和指挥资源。首领进场后，气血、施法蓄势和护持状态紧邻地图。自动开波、增幅策略与无尽撤回集中在「战场设置」。宗主术紧贴地图，准备阶段的增幅选择仍优先显示。
+
+飞剑、火弹、碎岩与回春莲使用透明 WebP 贴图。飞行、落点和数值反馈分时出现，群伤共用主弹道并保留各受击目标的反馈。移动端减少次要粒子，系统启用减少动态效果时保留静态落点。动作表现跟随暂停和倍速。
+
+<details>
+<summary>内置 ImageGen 特效图集与生成提示词</summary>
+
+四个透明分图按左上、右上、左下、右下顺序写入 `public/sect/art/spirit-blade.webp`、`spirit-comet.webp`、`spirit-shatter.webp`、`spirit-lotus.webp`。
+
+> Use case: stylized-concept. Create one production game sprite atlas on a genuinely transparent background, FOUR separate hand-painted xianxia spell sprites in a strict equally spaced 2 by 2 square grid. Each sprite centered in its own quadrant with generous transparent gutter on every side, absolutely no overlap. Top left: a long SILVER AND CYAN FLYING JIAN blade, perfectly horizontal with point facing RIGHT, gold hilt at left, spectral brushstroke wake to left. Top right: an AMBER FIRE COMET with a bright dense gold-white ball at the RIGHT and beautiful orange coiling dragon-flame wake trailing LEFT. Bottom left: an IMPACT BURST of bronze/gold splintered rock, ground dust and broken sandstone shards bursting radially from a low center, isometric view. Bottom right: a single graceful jade green and pale gold LOTUS in bloom made of flowing qi, with large distinct curving petals and a few small glowing motes. High-end painted Chinese fantasy game VFX, very clear readable silhouettes, bright cores, layered highlights, dimensional, elegant, rich painterly material especially at small sizes. No background scenery, no frames, no tile boundaries, no text, no letters, no drop shadows on backplate. All translucent glow fades completely to transparency at edges.
+
+</details>

@@ -177,6 +177,36 @@ test('battle seed and snapshot survive a reload and settlement pays out once', a
   assert.equal(battleMaterials(true, 8), 6)
 })
 
+test('returning to the roster keeps one claimed report until the next settlement', async () => {
+  let save = await found()
+  const snapshot = { stageId: 'mountain', phase: 'won', completedWaves: 8, gate: 7 }
+  const claim = { type: 'settle', battleId: 'round-1', completedWaves: 8, won: true }
+  save = await applySect(null, save.revision, { type: 'begin', battle: {
+    id: claim.battleId, seed: 42, snapshot,
+  } })
+  save = await applySect(null, save.revision, claim)
+  assert.equal(save.lastResult.returned, undefined)
+  const reward = save.materials
+  const returned = { type: 'returnFromResult', battleId: claim.battleId }
+  save = await applySect(null, save.revision, returned)
+  assert.deepEqual((await loadSect()).lastResult, { ...save.lastResult, returned: true, report: snapshot })
+  assert.equal(save.materials, reward)
+  assert.equal((await applySectChange(null, save.revision, returned)).accepted, false)
+  assert.equal((await applySectChange(null, save.revision, claim)).accepted, false)
+
+  const second = { id: 'round-2', seed: 43, snapshot: { ...snapshot, phase: 'lost', completedWaves: 1, gate: 0 } }
+  save = await applySect(null, save.revision, { type: 'begin', battle: second })
+  assert.equal(save.lastResult.battleId, claim.battleId)
+  assert.equal(save.lastResult.returned, true)
+  save = await applySect(null, save.revision, {
+    type: 'settle', battleId: second.id, completedWaves: 1, won: false,
+  })
+  assert.equal(save.lastResult.battleId, second.id)
+  assert.equal(save.lastResult.returned, undefined)
+  assert.deepEqual(save.lastResult.report, second.snapshot)
+  assert.equal((await applySectChange(null, save.revision, returned)).accepted, false)
+})
+
 test('unknown versions and malformed drafts preserve the original stored bytes', async () => {
   const original = await loadSect()
   const key = sectStorageKey()

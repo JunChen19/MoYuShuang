@@ -6,6 +6,7 @@ import { CELLS, PADS, ENEMY_NAMES, LANE_NAMES } from './combat-data'
 import { BOSS_ENCOUNTERS, getPreview, getSkillCells } from './combat'
 import { ARRAY_DAMAGE_BONUS, getArrayAuras, HASTE_INTERVAL_FACTOR, MARK_DAMAGE_BONUS } from './support'
 import { isFrosted } from './synergy'
+import { BattleEffectDefs, BattleFlare, BattleGround, getEffectDetails } from './BattleEffects'
 import './battlefield.css'
 
 type Props = {
@@ -32,11 +33,6 @@ const roles: Record<Role, { mark: string; color: string }> = {
   array: { mark: '阵', color: '#adffce' },
   talisman: { mark: '符', color: '#ffba74' },
   alchemist: { mark: '丹', color: '#e9c2fe' },
-}
-const spellColors: Partial<Record<BattleEffect['kind'], string>> = {
-  sword: '#a7edff', mountain: '#ffe2a0', guard: '#80f1ff', legacy: '#fff1aa',
-  'enemy-attack': '#ff946f', 'enemy-cast': '#ff946f',
-  mark: '#ffa9dd', haste: '#c4c8ff', rescue: '#ffec9c', burn: '#ffac61',
 }
 const enemyHeight = { mob: 51, shield: 64, breaker: 67, boss: 85, runner: 55, warden: 72, siege: 82 }
 const enemyWidth = { mob: 94, shield: 94, breaker: 94, boss: 94, runner: 81, warden: 98, siege: 116 }
@@ -303,88 +299,6 @@ function SiphonLink({ from, to, preview = false }: { from: Point; to: Point; pre
   </g>
 }
 
-function BattleFlare({ effect }: { effect: BattleEffect }) {
-  const from = effectPoint(effect.from)
-  const to = effectPoint(effect.to)
-  const mid = (from.x + to.x) / 2
-  const arc = `M${from.x} ${from.y - 22} Q${mid} ${Math.min(from.y, to.y) - 55} ${to.x} ${to.y - 13}`
-  const kind = effect.kind
-  const role = effect.role
-  const siphon = kind === 'enemy-cast' && effect.bossVariant === 'siphon'
-  const color = kind === 'trap' ? effect.trapType === 'frost' ? '#b2e5f5' : '#f1cd83' : siphon ? '#c7b9ff' : spellColors[kind] ?? (role ? roles[role].color : '#ffd88f')
-  const displaced = effect.displacedFrom && effectPoint(effect.displacedFrom)
-  return <g className="sect-fx" data-kind={kind} data-role={role} style={{ '--sect-fx-color': color } as CSSProperties}>
-    {(kind === 'sword' || kind === 'mountain' || kind === 'guard' || kind === 'legacy') && <g transform={`translate(${position(to)})`}>
-      <ellipse rx={kind === 'guard' ? 35 : 24} ry="8" className="sect-fx-halo" />
-      <image className="sect-spell-impact" href={art + 'fx-' + kind + '.webp'}
-        x={kind === 'sword' ? -60 : -44} y={kind === 'guard' ? -76 : -80}
-        width={kind === 'sword' ? 92 : 88} height="86" preserveAspectRatio="xMidYMax meet" />
-    </g>}
-    {(kind === 'attack' || kind === 'talisman' || kind === 'tonic') && <>
-      {role !== 'body' && <path className="sect-fx-trail" d={arc} pathLength="1" />}
-      {(role === 'sword' || role === 'mage') && <path className="sect-fx-trail-glow" d={arc} pathLength="1" />}
-      <g transform={`translate(${position(to)})`}>
-        {role === 'sword' && <>
-          <path className="sect-fx-slash" d="M-25 -3 Q1 -9 21 -41 Q14 -10 -12 1Z" />
-          <path className="sect-fx-stroke" d="M-30 -11 Q-2 -16 12 -38 M-2 -4 Q10 -8 19 -22" />
-        </>}
-        {role === 'mage' && <><ellipse rx="23" ry="9" className="sect-fx-halo" />
-          <path className="sect-fx-flame" d="M-12 1 Q-21 -11 -8 -25 Q-10 -14 -2 -13 Q-5 -26 6 -38 Q6 -29 12 -21 Q23 -5 11 1Z" /></>}
-        {(role === 'sword' || role === 'mage') && <g className="sect-fx-sparks">
-          <path d="m-22 -16 4 -6 1 5 -4 4Z m28 -34 2 -5 3 3 -3 5Z m10 24 5 -4 2 3 -5 5Z" />
-          <circle cx="-14" cy="-31" r="2" /><circle cx="20" cy="-41" r="1.8" /><circle cx="28" cy="-13" r="1.4" />
-        </g>}
-        {role === 'body' && <><ellipse rx="25" ry="10" className="sect-fx-halo" />
-          <path className="sect-fx-stroke" d="M-26 -7 -18 -4 M-9 -1 0 3 10 -1 M17 -4 27 -7" /></>}
-        {role === 'array' && <><ellipse rx="19" ry="8" className="sect-fx-halo" />
-          <path className="sect-fx-stroke" d="M-16 0 0 -6 16 0 0 6Z" /></>}
-        {role === 'talisman' && <><ellipse rx="19" ry="8" className="sect-fx-halo" />
-          <rect x="-6" y="-28" width="12" height="19" rx="1" className="sect-fx-paper" />
-          <path className="sect-fx-ink" d="M0 -25 V-12 M-3 -22 H3 M-3 -17 H3" /></>}
-        {role === 'alchemist' && <><ellipse rx="22" ry="8" className="sect-fx-halo" />
-          <circle cy="-31" r="8" className="sect-fx-tonic" /><path className="sect-fx-stroke" d="M0 -35 V-27 M-4 -31 H4" /></>}
-      </g>
-    </>}
-    {kind === 'array' && <>
-      {displaced && <path className="sect-fx-trail" pathLength="1" d={`M${displaced.x} ${displaced.y} Q${(displaced.x + to.x) / 2} ${Math.min(displaced.y, to.y) - 24} ${to.x} ${to.y}`} />}
-      <g transform={`translate(${position(to)})`}>
-        <ellipse rx="24" ry="11" className="sect-fx-halo" />
-        <path className="sect-fx-stroke" d="M-21 0 0 -8 21 0 0 8Z M-15 0 H15 M0 -5 V5" />
-      </g>
-    </>}
-    {kind === 'trap' && <g transform={`translate(${position(from)})`}>
-      <ellipse className="sect-fx-halo" rx="35" ry="17" />
-      <path className="sect-fx-stroke" d={effect.trapType === 'frost'
-        ? 'M-24 0 H24 M0 -15 V15 M-16 -10 16 10 M-16 10 16 -10'
-        : 'M3 -35 -8 -12 3 -12 -4 7 19 -20 7 -20 13 -35Z'} />
-    </g>}
-    {kind === 'burn' && <g transform={`translate(${position(to)})`}>
-      <path className="sect-burn-embers" d="M-12 -6 Q-19 -17 -8 -24 Q-10 -15 -4 -14 Q-5 -24 4 -31 Q3 -23 9 -19 Q17 -11 10 -6Z" />
-    </g>}
-    {(kind === 'mark' || kind === 'haste' || kind === 'rescue') && <>
-      <path className="sect-support-cast" d={arc} />
-      <g transform={`translate(${position(to)})`}>
-        <SupportBadge kind={kind} x={0} y={-35} />
-        {effect.healing !== undefined && <text y="-22" className="sect-fx-damage sect-support-heal">+{Math.round(effect.healing)}</text>}
-      </g>
-    </>}
-    {siphon && effect.from.type === 'pad' && <SiphonLink from={from} to={to} />}
-    {!siphon && (kind === 'enemy-attack' || kind === 'enemy-cast') && <>
-      <path className="sect-fx-trail" d={arc} pathLength="1" />
-      <g transform={`translate(${position(to)})`}>
-        <ellipse rx="22" ry="8" className="sect-fx-halo" />
-        <path className="sect-fx-stroke" d="M-14 -27 0 -13 13 -27 M0 -31 V-16" />
-      </g>
-    </>}
-    {typeof effect.damage === 'number' && effect.damage > 0 && <g transform={`translate(${to.x},${to.y - 29})`}>
-      <text className="sect-fx-damage" data-defeated={effect.defeated}>−{Math.round(effect.damage * 10) / 10}</text>
-    </g>}
-    {effect.defeated && <g transform={`translate(${position(to)})`}>
-      <path className="sect-fx-defeat" d="M-18 -2 -12 -13 -8 -9 -6 0Z M-3 -4 1 -24 6 -14 5 -4Z M8 0 13 -11 19 -6 16 0Z" />
-    </g>}
-  </g>
-}
-
 function SupportLink({ from, to, kind }: { from: Point; to: Point; kind: 'array' | 'haste' }) {
   const bend = kind === 'array' ? -22 : 22
   return <g className="sect-support-link" data-support={kind}>
@@ -422,12 +336,20 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
   const cellControls = targetMode === 'cell'
   const inBattle = state.phase === 'battle'
   const effects = state.effects ?? []
+  const renderedEffects = effects.map(effect => ({
+    effect,
+    from: effectPoint(effect.from),
+    to: effectPoint(effect.to),
+    displaced: effect.displacedFrom && effectPoint(effect.displacedFrom),
+  }))
+  const bosses = new Set(enemies.filter(({ enemy }) => enemy.kind === 'boss').map(({ enemy }) => enemy.id))
+  const effectDetails = getEffectDetails(effects, bosses)
   const castPads = new Map<number, boolean>()
   const strikingEnemies = new Set<number>()
-  for (const effect of effects) {
+  for (const { effect, from, to } of renderedEffects) {
     if (state.elapsedTicks - effect.tick >= 4) continue
     if (effect.from.type === 'pad' && effect.bossVariant !== 'siphon') {
-      castPads.set(effect.from.padId, effectPoint(effect.to).x > effectPoint(effect.from).x)
+      castPads.set(effect.from.padId, to.x > from.x)
     }
     if (effect.from.type === 'enemy') strikingEnemies.add(effect.from.id)
   }
@@ -447,9 +369,10 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
     </g>
   })
 
-  return <figure className="sect-map" data-paused={state.paused} style={{ backgroundImage: `url("${art + mapArt}")` }}>
+  return <figure className="sect-map" data-paused={state.paused} data-speed={state.speed ?? 1} style={{ backgroundImage: `url("${art + mapArt}")` }}>
     <svg viewBox="0 0 720 410" role="group" aria-label={`战场，北中南三路在${trunkName}汇合`}>
       <defs>
+        <BattleEffectDefs />
         <pattern id="sect-stone-texture" patternUnits="userSpaceOnUse" width="88" height="88">
           <image href={art + 'tiles.webp'} width="88" height="88" preserveAspectRatio="none" />
         </pattern>
@@ -519,10 +442,14 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
             .map(pad => <SiphonLink key={`${enemy.id}-${pad.id}`} from={project(pad)} to={point} preview />)
         })}
       </g>
+      <g aria-hidden="true" pointerEvents="none">
+        {renderedEffects.map(({ effect, from, to }) => effectDetails.get(effect.id)?.detailed && <BattleGround key={effect.id} effect={effect} to={effect.kind === 'trap' ? from : to} />)}
+      </g>
       <g pointerEvents="none">
         {figures.map(figure => 'enemy' in figure
           ? <EnemyFigure key={figure.key} enemy={figure.enemy} point={figure.point} tick={state.tick} striking={strikingEnemies.has(figure.enemy.id)} />
           : <g key={figure.key} className="sect-disciple-position" style={{ transform: `translate(${figure.point.x}px,${figure.point.y}px)` }}>
+            {auras.has(figure.unit) && <ellipse className="sect-array-aura" rx="22" ry="8" />}
             <DiscipleFigure unit={figure.unit} targetRight={castPads.get(figure.padId) ?? false}
               casting={inBattle && (castPads.has(figure.padId) || state.tick - figure.unit.lastAttackTick < 4)}
               hit={inBattle && state.tick - figure.unit.lastHitTick < 2} />
@@ -535,7 +462,8 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
       </g>
       {cellControls && roadTiles}
       <g className="sect-battle-effects" aria-hidden="true" pointerEvents="none">
-        {effects.map(effect => <BattleFlare key={effect.id} effect={effect} />)}
+        {renderedEffects.map(({ effect, from, to, displaced }) => <BattleFlare key={effect.id}
+          effect={effect} from={from} to={effect.kind === 'trap' ? from : to} valueAt={to} displaced={displaced} detail={effectDetails.get(effect.id)} />)}
       </g>
       {PADS.map(p => {
         const unit = units.get(p.id)

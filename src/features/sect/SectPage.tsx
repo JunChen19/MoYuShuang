@@ -1,4 +1,5 @@
 import { Swords } from 'lucide-react'
+import { useState } from 'react'
 import { useViewer } from '../../app/viewer'
 import { createBattle, type BattleState } from './combat'
 import { BattleHall } from './BattleHall'
@@ -18,6 +19,7 @@ export default function SectPage() {
 
 function SectSession({ accountId }: { accountId: string | null }) {
   const { save, battle, error, busy, perform, changeBattle } = useSectSession(accountId)
+  const [reviewBattleId, setReviewBattleId] = useState<string | null>(null)
   if (!save) return <p className="route-loading" role={error ? 'alert' : 'status'}>{error || '正在翻阅宗门名册…'}</p>
   const result = save.lastResult
   function begin(stageId: StageId) {
@@ -38,10 +40,11 @@ function SectSession({ accountId }: { accountId: string | null }) {
           balance={save.materials} busy={busy} onReturn={settle} />
       : battle
         ? <BattleHall key={save.battle?.id} battle={battle} onChange={changeBattle} />
-        : result
+        : result && (!result.returned || reviewBattleId === result.battleId)
           ? <SectResult report={result.report} materials={result.materials} drop={result.artifactDrop} balance={save.materials} claimed busy={busy}
-              onReturn={() => perform({ type: 'dismissResult', battleId: result.battleId })} />
-          : <SectHall save={save} busy={busy} onAction={perform} onBegin={begin} />}
+              onReturn={() => result.returned ? setReviewBattleId(null) : perform({ type: 'returnFromResult', battleId: result.battleId })} />
+          : <SectHall save={save} busy={busy} onAction={perform} onBegin={begin}
+              onReview={result?.returned ? () => setReviewBattleId(result.battleId) : undefined} />}
     <details className="sect-manual">
       <summary><Swords size={16} aria-hidden="true" /> 守山手册</summary>
       <div>

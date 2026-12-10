@@ -1,0 +1,37 @@
+.sect-battle-review { display: grid; gap: 10px; width: min(100%, 630px); }
+.sect-battle-review h2 { color: #ffe4ae; font-size: 1.1rem; }
+.sect-battle-review-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 9px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sect-battle-review-unit,
+.sect-battle-review-hint {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 11px;
+  background: #1b3029;
+  border: 1px solid var(--sect-rule);
+  border-radius: 7px;
+}
+.sect-battle-review-unit h3 { overflow-wrap: anywhere; }
+.sect-battle-review-unit {
+  background: linear-gradient(125deg, var(--role-shadow), #17291f 78%);
+  border-color: color-mix(in srgb, var(--role-accent) 40%, #21342a);
+}
+.sect-review-person { display: flex; align-items: center; gap: 8px; }
+.sect-review-person .sect-portrait { flex: none; width: 40px; height: 45px; }
+.sect-review-person small { font-size: .74rem; }
+.sect-review-primary { margin-left: auto; text-align: end; }
+.sect-review-primary b { display: block; color: var(--role-accent); font-size: 1.18rem; font-variant-numeric: tabular-nums; }
+.sect-battle-review-metrics { display: flex; flex-wrap: wrap; gap: 5px 12px; margin: 0; }
+.sect-battle-review-metrics > div { display: flex; gap: 4px; align-items: baseline; font-size: .78rem; }
+.sect-battle-review-metrics dt,
+.sect-battle-review-hint p { color: var(--sect-muted); }
+.sect-battle-review-metrics dd { margin: 0; color: #ffe4ae; font-variant-numeric: tabular-nums; }
+.sect-battle-review-hint p { font-size: .82rem; }

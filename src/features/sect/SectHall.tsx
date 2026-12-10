@@ -1,12 +1,15 @@
-import { ArrowRight, Coins, Flame, Leaf, Mountain, Plus, RefreshCw, ScrollText, Shield, Sparkles, Swords, WandSparkles } from 'lucide-react'
+import { DisciplePortrait } from './DisciplePortrait'
+import { ArrowRight, ChevronDown, Coins, Flame, Leaf, Mountain, Plus, RefreshCw, ScrollText, Shield, Sparkles, Swords, WandSparkles } from 'lucide-react'
 import { AugmentDraft } from './AugmentDraft'
+import { BattleReview } from './BattleReview'
 import { ProgressionHall } from './ProgressionHall'
-import { type OwnedArtifact, ARTIFACTS, artifactEffectText } from './progression'
-import { useState } from 'react'
+import { type OwnedArtifact, ARTIFACTS, artifactEffectText, getExpeditionDisciples, getProgressionBonuses } from './progression'
+import { useMemo, useState } from 'react'
 import { DEFAULT_STAGE_ID, ENDLESS_STAGE, STAGES, getStage, type StageId } from './campaign'
-import { getUpgradeLevel, UPGRADE_TYPES, type BattleState } from './combat'
+import { createBattle, getUpgradeLevel, UPGRADE_TYPES, type BattleState } from './combat'
 import { ENEMY_NAMES, LANE_NAMES, makeWave } from './combat-data'
 import { BREAKTHROUGH_COSTS, EXPANSION_COST, MAX_SEATS, REALM_NAMES, RECRUIT_COST, ROLE_INFO, type Disciple, type SectAction, type SectSave, type Seat } from './model'
+import './sect-training.css'
 
 const roleIcons = { sword: Swords, mage: Flame, body: Shield, array: Sparkles, talisman: ScrollText, alchemist: Leaf }
 export const OPENING_SEED = 0
@@ -27,26 +30,35 @@ function RoleMark({ role }: { role: Disciple['role'] }) {
   return <span className="sect-role-mark" data-role={role}><Icon size={21} strokeWidth={1.6} aria-hidden="true" /></span>
 }
 
-export function DisciplePortrait({ role }: { role: Disciple['role'] }) {
-  return <img className="sect-portrait" data-role={role} src={artRoot + role + '-portrait.webp'} alt="" />
-}
-
 type HallProps = {
   save: SectSave<BattleState>
   busy: boolean
   onAction: (action: SectAction<BattleState>) => void
   onBegin: (stageId: StageId) => void
+  onReview?: () => void
 }
 
-export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
+export function SectHall({ save, busy, onAction, onBegin, onReview }: HallProps) {
   const [stageId, setStageId] = useState<StageId>(DEFAULT_STAGE_ID)
   const stage = getStage(stageId)
   const firstSeat = save.seats.slice(0, 3).find(seat => !seat.disciple)
   const [chosenSeatId, openSeat] = useState<number | null>(null)
-  const [study, setStudy] = useState<string | null>(null)
   const openedSeat = save.seats.find(seat => seat.id === chosenSeatId && !seat.disciple)
   const openingGroup = makeWave(OPENING_SEED, 1)?.groups[0]
-  const ready = save.seats.filter(seat => seat.disciple)
+  const { artifacts, buildings, seats } = save
+  const training = useMemo(() => {
+    const disciples = getExpeditionDisciples({ seats, artifacts })
+    const nextDisciples = disciples.map(disciple => ({
+      ...disciple,
+      realm: Math.min(disciple.realm + 1, REALM_NAMES.length - 1),
+    }))
+    const bonuses = getProgressionBonuses({ buildings })
+    const currentUnits = createBattle(OPENING_SEED, disciples, DEFAULT_STAGE_ID, bonuses).units
+    const nextUnits = createBattle(OPENING_SEED, nextDisciples, DEFAULT_STAGE_ID, bonuses).units
+    return currentUnits.map((unit, index) => ({
+      disciple: unit.disciple, health: unit.maxHp, nextHealth: nextUnits[index].maxHp,
+    }))
+  }, [artifacts, buildings, seats])
 
   return <div className="sect-hall">
     <header className="sect-hall-cover" style={{ backgroundImage: 'url("' + hallArtwork + '")' }}>
@@ -61,9 +73,12 @@ export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
           <strong>{openingGroup.count} 名{ENEMY_NAMES[openingGroup.kind]}</strong>
           <span>自{LANE_NAMES[openingGroup.lane]}来犯</span>
         </div>}
+        {onReview && <button type="button" className="sect-button" onClick={onReview} disabled={busy}>
+          <ScrollText size={16} aria-hidden="true" /> 上次战报
+        </button>}
       </div>
       <div className="sect-meters" role="group" aria-label="宗门资源">
-        <span><ScrollText size={15} aria-hidden="true" /> 名册 <b>{ready.length}/{save.seats.length}</b></span>
+        <span><ScrollText size={15} aria-hidden="true" /> 名册 <b>{training.length}/{seats.length}</b></span>
         <span><Coins size={15} aria-hidden="true" /> 历练材料 <b>{save.materials}</b></span>
       </div>
     </header>
@@ -84,16 +99,19 @@ export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
       </button>
     </section>}
     {firstSeat && <Recruitment key={firstSeat.id} seat={firstSeat} free balance={save.materials} busy={busy} onAction={onAction} />}
-    {(ready.length > 0 || !firstSeat) && <section className="sect-panel sect-roster">
+    {(training.length > 0 || !firstSeat) && <section className="sect-panel sect-roster">
       <div className="sect-section-title">
-        <h2>宗门名册</h2>
+        <div>
+          <h2>宗门名册</h2>
+          <p className="sect-note">{firstSeat ? '收齐三名开山弟子后可突破。' : '出战气血已计入宗门建筑与已装备法器。'}</p>
+        </div>
         {!firstSeat && <button className="sect-button" type="button" disabled={busy || save.seats.length === MAX_SEATS || save.materials < EXPANSION_COST}
           onClick={() => onAction({ type: 'expand' })}><Plus size={16} aria-hidden="true" /> {save.seats.length === MAX_SEATS ? '已达六席' : '扩一席 · ' + EXPANSION_COST + ' 材料'}</button>}
       </div>
-      {ready.length > 0 && <div className="sect-roster-grid">
-        {ready.map(({ id, disciple }) => disciple && <DiscipleCard key={id} disciple={disciple} balance={save.materials}
-          busy={busy || Boolean(firstSeat)} expanded={study === disciple.id}
-          onToggle={() => setStudy(study === disciple.id ? null : disciple.id)} onAction={onAction} />)}
+      {training.length > 0 && <div className="sect-roster-grid">
+        {training.map(({ disciple, health, nextHealth }) => <DiscipleCard key={disciple.id} disciple={disciple}
+          health={health} nextHealth={nextHealth} balance={save.materials} busy={busy}
+          founded={!firstSeat} onAction={onAction} />)}
       </div>}
       {!firstSeat && save.seats.some(seat => !seat.disciple) && <div className="sect-empty-seats">
         {save.seats.filter(seat => !seat.disciple).map(seat => <button key={seat.id} type="button" className="sect-button" aria-pressed={seat.id === chosenSeatId}
@@ -135,38 +153,90 @@ function Recruitment({ seat, free = false, balance, busy, onAction }: {
   </section>
 }
 
-function DiscipleCard({ disciple, balance, busy, expanded, onToggle, onAction }: {
+const legacyEffects = {
+  sword: '击破覆盖内首敌护盾并造成穿盾伤害。',
+  mage: '对覆盖内全体敌人造成穿盾法伤。',
+  body: '短时间内可额外阻挡两名敌人。',
+  array: '强制定住覆盖内敌人，对首领的定身时间较短。',
+  talisman: '强制控制覆盖内敌人并造成穿盾法伤。',
+  alchemist: '为覆盖内友方恢复气血并附加护盾。',
+} satisfies Record<Disciple['role'], string>
+
+function DiscipleCard({ disciple, health, nextHealth, balance, busy, founded, onAction }: {
   disciple: Disciple
+  health: number
+  nextHealth: number
   balance: number
   busy: boolean
-  expanded: boolean
-  onToggle: () => void
+  founded: boolean
   onAction: HallProps['onAction']
 }) {
-  const realm = disciple.realm
+  const { realm, branch, id } = disciple
   const cost = BREAKTHROUGH_COSTS[realm]
   const role = ROLE_INFO[disciple.role]
-  return <article className="sect-disciple" data-role={disciple.role}>
-    <div className="sect-person"><DisciplePortrait role={disciple.role} /><div><h3>{disciple.name}</h3><p>{role.name} · {REALM_NAMES[realm]}</p></div></div>
-    {realm > 0 && disciple.branch != null && <p className="sect-note">{role.branches[disciple.branch]}</p>}
-    {realm < 4 && <button className="sect-button" type="button" aria-expanded={expanded} onClick={onToggle} disabled={busy}>
-      {expanded ? '收起突破' : '突破至' + REALM_NAMES[realm + 1] + ' · ' + cost + ' 材料'}
-    </button>}
-    {expanded && realm < 4 && <div className="sect-study">
-      {realm === 0 ? [0, 1].map(branch => <button key={branch} type="button" className="sect-button" disabled={busy || balance < cost}
-        onClick={() => onAction({ type: 'breakthrough', discipleId: disciple.id, branch: branch as 0 | 1 })}>{role.branches[branch]}</button>)
-        : <>
-          <p>{['', '解锁进阶变式，本局开阵前配置。', '每波备战皆可重新配置功法。', '解锁职业传承，全宗每局可用一次。'][realm]}</p>
-          <button type="button" className="sect-button sect-button-main" disabled={busy || balance < cost}
-            onClick={() => onAction({ type: 'breakthrough', discipleId: disciple.id })}>确认突破</button>
-        </>}
-      {balance < cost && <p className="sect-note">还差 {cost - balance} 份材料</p>}
+  const variantEffect = disciple.role === 'talisman' ? '施加破抗印时附加 25 点穿盾法伤，备符多用 1.5 秒。' : VARIANT_EFFECTS[disciple.role]
+  const legacyEffect = legacyEffects[disciple.role]
+  const unlock = [
+    '两脉择一，筑基后锁定所选功法。',
+    '解锁进阶变式，可在出战前或首波备战时切换。',
+    '往后每波备战都可切换原式与进阶变式。',
+    '解锁职业传承，全宗每局共用一次。',
+  ][realm]
+  const nextRealm = REALM_NAMES[realm + 1]
+
+  return <article className="sect-disciple sect-training-card" data-role={disciple.role} aria-label={disciple.name}>
+    <div className="sect-person sect-training-person">
+      <DisciplePortrait role={disciple.role} />
+      <div><h3>{disciple.name}</h3><p>{role.name}</p></div>
+      <strong className="sect-training-realm">{REALM_NAMES[realm]}</strong>
+    </div>
+    <ol className="sect-training-path" aria-label="修行境界">
+      {REALM_NAMES.map((name, index) => <li key={name} aria-current={index === realm ? 'step' : undefined}
+        data-reached={index < realm} data-next={index === realm + 1}>{name}</li>)}
+    </ol>
+    <p className="sect-training-branch">{realm > 0 ? role.branches[branch] : role.description}</p>
+    <div className="sect-training-health">
+      <div><span>{cost === undefined ? '出战气血' : '当前出战气血'}</span><strong>{health}</strong></div>
+      {cost !== undefined && <>
+        <ArrowRight size={18} aria-hidden="true" />
+        <div><span>{nextRealm}后</span><strong>{nextHealth} <small>+{nextHealth - health}</small></strong></div>
+      </>}
+    </div>
+    {cost === undefined ? <div className="sect-training-max">
+      <p><Sparkles size={16} aria-hidden="true" /> <strong>境界已满</strong></p>
+      <p>职业传承 · {legacyEffect} 全宗每局共用一次。</p>
+    </div> : <details className="sect-training-detail">
+      <summary>
+        <span><strong>下阶 · {nextRealm}</strong><small>{cost} 份材料{founded && balance < cost ? ' · 尚缺 ' + (cost - balance) + ' 份' : ''}</small></span>
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
+      <div className="sect-study sect-training-study">
+        <p>{unlock}</p>
+        {realm === 1 && <p className="sect-note">{variantEffect}</p>}
+        {realm === 3 && <p className="sect-note">{legacyEffect}</p>}
+        {realm === 0 ? <div className="sect-training-options">
+          {([0, 1] as const).map(choice => {
+            const [name, effect] = role.branches[choice].split(' · ')
+            return <div key={choice} className="sect-training-option">
+              <h4>{name}</h4>
+              <p>{effect}</p>
+              <button type="button" className="sect-button sect-button-main" disabled={busy || !founded || balance < cost}
+                aria-label={disciple.name + '修习' + name + '并筑基，消耗' + cost + '份材料'}
+                onClick={() => onAction({ type: 'breakthrough', discipleId: id, branch: choice })}>择此筑基</button>
+            </div>
+          })}
+        </div> : <button type="button" className="sect-button sect-button-main" disabled={busy || !founded || balance < cost}
+          onClick={() => onAction({ type: 'breakthrough', discipleId: id })}>突破至{nextRealm} · {cost} 份材料</button>}
+      </div>
+    </details>}
+    {realm >= 2 && <div className="sect-training-config">
+      <label className="sect-select">出战功法
+        <select disabled={busy || !founded} value={disciple.variant ?? 0} onChange={event => onAction({ type: 'configure', discipleId: id, variant: event.target.value === '1' ? 1 : 0 })}>
+          <option value={0}>原式</option><option value={1}>进阶变式</option>
+        </select>
+      </label>
+      <p className="sect-note">变式效果 · {variantEffect}</p>
     </div>}
-    {realm >= 2 && <><label className="sect-select">出战功法
-      <select disabled={busy} value={disciple.variant ?? 0} onChange={event => onAction({ type: 'configure', discipleId: disciple.id, variant: Number(event.target.value) as 0 | 1 })}>
-        <option value={0}>原式</option><option value={1}>进阶变式</option>
-      </select>
-    </label><p className="sect-note">变式效果 · {VARIANT_EFFECTS[disciple.role]}</p></>}
   </article>
 }
 
@@ -198,6 +268,7 @@ export function SectResult({ report, materials, balance, claimed, drop, busy, on
       : '失守按已守波数结算，本关败局最多可得 ' + stage.partialMaterials + ' 份。'}</p>}
     <p className="sect-note">专精 {report.units.filter(unit => unit.specialization).length} 人 · 精炼 {report.units.reduce((total, unit) => total + (unit.refinements?.damage ?? 0) + (unit.refinements?.health ?? 0), 0)} 次 · 机关 {report.roadTraps?.length ?? 0} 座</p>
     <AugmentDraft state={report} onChoose={() => {}} />
+    <BattleReview report={report} />
     <div className="sect-result-columns">
       <div><h3>失守路线</h3>{report.leaks.length === 0 ? <p>无敌人入门</p> : <ul>{report.leaks.map((leak, index) =>
         <li key={index}>第 {leak.wave} 波 · {LANE_NAMES[leak.lane]} · {ENEMY_NAMES[leak.kind]} −{leak.damage} 耐久</li>)}</ul>}</div>

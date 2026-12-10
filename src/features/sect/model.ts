@@ -56,6 +56,7 @@ export interface BattleResult<T> {
   materials: number
   report: T
   artifactDrop?: OwnedArtifact
+  returned?: true
 }
 
 export interface SectSave<T> extends Progression {
@@ -77,6 +78,7 @@ export type SectAction<T> =
   | { type: 'begin'; battle: SavedBattle<T> }
   | { type: 'snapshot'; battleId: string; snapshot: T }
   | { type: 'settle'; battleId: string; won: boolean; completedWaves: number; report?: T }
+  | { type: 'returnFromResult'; battleId: string }
   | { type: 'dismissResult'; battleId: string }
   | ProgressionAction
 
@@ -177,6 +179,7 @@ export function battleMaterials(won: boolean, completedWaves: number, report?: u
 
 function isResult(value: unknown): boolean {
   return isRecord(value) && isId(value.battleId) && isOutcome(value.won, value.completedWaves, value.report)
+    && (value.returned === undefined || value.returned === true)
     && value.materials === battleMaterials(value.won === true, value.completedWaves, value.report)
     && (value.artifactDrop === undefined || (isOwnedArtifact(value.artifactDrop)
       && value.completedWaves > 0 && value.artifactDrop.id === `drop:${value.battleId}`
@@ -333,6 +336,10 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
         settledBattleIds: [...save.settledBattleIds, action.battleId],
       }
     }
+    case 'returnFromResult':
+      return !save.battle && save.lastResult?.battleId === action.battleId && !save.lastResult.returned
+        ? { ...save, lastResult: { ...save.lastResult, returned: true } }
+        : save
     case 'dismissResult':
       return save.lastResult?.battleId === action.battleId ? { ...save, lastResult: null } : save
     default:
