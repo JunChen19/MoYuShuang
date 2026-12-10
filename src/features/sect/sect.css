@@ -468,3 +468,13 @@ html:has(.sect-battle-stage[data-expanded="true"]) { overflow: hidden; }
 }
 
 .sect-routes > .sect-button { margin-top: 12px; }
+
+.sect-auto-bar { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 7px 11px; border: 1px solid var(--sect-rule); border-radius: 8px; background: #14271f; }
+.sect-auto-bar > .sect-button { margin-left: auto; }
+.sect-auto-bar .sect-inline { flex-basis: 100%; flex-wrap: wrap; }
+.sect-auto-bar small { font-size: .76rem; }
+.sect-route-options { grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); }
+@media(max-width:575px) { .sect-route-options { grid-template-columns: 1fr; } }
+.sect-route-card small { overflow-wrap: anywhere; }
+
+.sect-pressure { color: var(--sect-gold); font-size: .8rem; padding-inline: 10px; }

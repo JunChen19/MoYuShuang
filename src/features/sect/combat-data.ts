@@ -1,4 +1,4 @@
-import { getStage, type StageId } from './campaign.ts';
+import { ENDLESS_STAGE_ID, getStage, type StageId } from './campaign.ts';
 
 export type Lane = 'north' | 'middle' | 'south';
 export type EnemyKind = 'mob' | 'shield' | 'breaker' | 'boss' | 'runner' | 'warden' | 'siege';
@@ -77,11 +77,15 @@ function group(lane: Lane, count: number, firstMs: number, intervalMs: number, k
   return { lane, kind, count, firstMs, intervalMs, castCell: kind === 'breaker' || kind === 'boss' ? LANES.indexOf(lane) * 4 + castOffset : null };
 }
 
-function seedBit(seed: number, index: number): boolean {
+function seededNumber(seed: number, index: number): number {
   let value = (seed ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0;
   value = Math.imul(value ^ (value >>> 16), 0x21f0aaad);
   value = Math.imul(value ^ (value >>> 15), 0x735a2d97);
-  return ((value ^ (value >>> 15)) & 1) === 1;
+  return (value ^ (value >>> 15)) >>> 0;
+}
+
+function seedBit(seed: number, index: number): boolean {
+  return (seededNumber(seed, index) & 1) === 1;
 }
 
 export function makeWave(seed: number, wave: number, includeReinforcements = true): WavePreview | null {
@@ -271,8 +275,53 @@ const citadelWaves = [
     group('south', 4, 4300, 3400, 'runner'), group('south', 2, 8700, 7800, 'siege')),
 ];
 
+export const MAX_ENDLESS_WAVE_ENEMIES = 36;
+
+export function getEndlessEnemyScale(wave: number) {
+  const depth = wave - 1;
+  return {
+    health: 1 + depth * 0.072 + (depth * 0.024) ** 2,
+    damage: 1 + depth * 0.065 + (depth * 0.017) ** 2,
+    speed: 1 + Math.min(1, depth * 0.025),
+  };
+}
+
+const endlessElites: EnemyKind[] = ['shield', 'breaker', 'warden', 'siege'];
+
+function makeEndlessWave(seed: number, wave: number): WavePreview {
+  const waveSeed = seededNumber(seed, wave);
+  const firstLane = waveSeed % LANES.length;
+  const laneAt = (index: number) => LANES[(firstLane + index) % LANES.length];
+  const bossWave = wave % 5 === 0;
+  const count = Math.min(MAX_ENDLESS_WAVE_ENEMIES, 5 + wave);
+  const elites = Math.min(7, Math.floor(wave / 3)) + Number(bossWave);
+  const interval = Math.max(1600, 3900 - (wave - 1) * 120);
+  const laneCount = Math.min(3, wave);
+  const mainGroupCount = count - elites;
+  const groups = Array.from({ length: laneCount }, (_, index) => group(
+    laneAt(index), Math.floor(mainGroupCount / laneCount) + Number(index < mainGroupCount % laneCount),
+    2300 + index * (waveSeed % 2 === 0 ? 900 : 3100), interval,
+    wave >= 3 && seedBit(waveSeed, index) ? 'runner' : 'mob',
+  ));
+  for (let index = 0; index < elites; index++) {
+    const kind = bossWave && index === 0 ? 'boss'
+      : endlessElites[seededNumber(waveSeed, index + 3) % (wave < 8 ? 2 : endlessElites.length)];
+    groups.push(group(laneAt(seededNumber(waveSeed, index + 10) % laneCount), 1, 6400 + index * 2100, 0, kind));
+  }
+  return {
+    wave,
+    title: bossWave ? '首领攻山' : '无尽来袭',
+    description: bossWave ? '首领率队攻山，入门扣两点山门。' : `${LANE_NAMES[laneAt(0)]}首先来敌。敌军随波次壮大。`,
+    hintPads: laneCount === 1 ? [north, center, south][firstLane] : pass,
+    supply: supply(bossWave ? 5 : 3, bossWave ? 2 : 1, bossWave ? 45 : 30),
+    groups: groups.sort((a, b) => a.firstMs - b.firstMs),
+  };
+}
+
 export function makeCampaignWave(stageId: StageId, seed: number, wave: number): WavePreview | null {
-  if (!Number.isInteger(wave) || wave < 1 || wave > getStage(stageId).waveCount) return null;
+  if (!Number.isSafeInteger(wave) || wave < 1) return null;
+  if (stageId === ENDLESS_STAGE_ID) return makeEndlessWave(seed, wave);
+  if (wave > getStage(stageId).waveCount) return null;
   if (stageId === 'mountain') {
     const preview = makeWave(seed, wave);
     return preview && { ...preview, supply: { ...(mountainSupplies[wave - 1] ?? supply(0, 0, 0)) } };

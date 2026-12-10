@@ -4,6 +4,7 @@ import { createBattle, type BattleState } from './combat'
 import { BattleHall } from './BattleHall'
 import { OPENING_SEED, SectHall, SectResult } from './SectHall'
 import { useSectSession } from './useSectSession'
+import { getProgressionBonuses, getExpeditionDisciples } from './progression'
 import { battleMaterials } from './model'
 import { DEFAULT_STAGE_ID, type StageId } from './campaign'
 import './sect.css'
@@ -22,8 +23,8 @@ function SectSession({ accountId }: { accountId: string | null }) {
   function begin(stageId: StageId) {
     if (!save) return
     const seed = save.settledBattleIds.length || stageId !== DEFAULT_STAGE_ID ? crypto.getRandomValues(new Uint32Array(1))[0] : OPENING_SEED
-    const disciples = save.seats.flatMap(seat => seat.disciple ? [seat.disciple] : [])
-    return perform({ type: 'begin', battle: { id: crypto.randomUUID(), seed, snapshot: createBattle(seed, disciples, stageId) } })
+    const disciples = getExpeditionDisciples(save)
+    return perform({ type: 'begin', battle: { id: crypto.randomUUID(), seed, snapshot: createBattle(seed, disciples, stageId, getProgressionBonuses(save)) } })
   }
   function settle() {
     if (!battle || !save?.battle) return
@@ -38,16 +39,16 @@ function SectSession({ accountId }: { accountId: string | null }) {
       : battle
         ? <BattleHall key={save.battle?.id} battle={battle} onChange={changeBattle} />
         : result
-          ? <SectResult report={result.report} materials={result.materials} balance={save.materials} claimed busy={busy}
+          ? <SectResult report={result.report} materials={result.materials} drop={result.artifactDrop} balance={save.materials} claimed busy={busy}
               onReturn={() => perform({ type: 'dismissResult', battleId: result.battleId })} />
           : <SectHall save={save} busy={busy} onAction={perform} onBegin={begin} />}
     <details className="sect-manual">
       <summary><Swords size={16} aria-hidden="true" /> 守山手册</summary>
       <div>
         <p><b>布阵：</b>先选弟子，再选石台。首次部署消耗两枚灵石，转台每人一枚，互换两枚。每波备战最多移动两人，开战后台位锁定。</p>
-        <p><b>守山：</b>山门初始八点耐久。敌情会列出本波补给，全宗每击败三敌另得一枚灵石。可以暂停或切换一至三倍速。</p>
+        <p><b>守山：</b>山门基础八点耐久，宗门大阵可提高上限。敌情会列出本波补给，全宗每击败三敌另得一枚灵石。可以暂停或切换一至三倍速。</p>
         <p><b>临阵强化</b>　选中上阵弟子就能花灵石提升属性，交战时也可暂停后购买。每项最多三级，依次消耗二、三、四枚灵石。换台保留强化，回宗后重置。</p>
-        <p><b>回宗：</b>新出征每守过三波，可从三项增幅中选一项，持续到回宗。通关按关卡发放材料，余五点耐久多得一份，满耐久多得两份。失守按已守波数结算。倒地弟子回宗后恢复，材料可用于扩宗、收徒和突破。</p>
+        <p><b>回宗：</b>新出征每守过三波，可从三项增幅中选一项，持续到回宗。通关按关卡发放材料，耐久比例高可多得材料。无限守山可主动撤回，按已守层数结算，越高层材料越多。失守按已守波数结算。倒地弟子回宗后恢复，材料可用于扩宗、收徒和突破。</p>
       </div>
     </details>
   </div>

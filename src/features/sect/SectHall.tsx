@@ -1,6 +1,8 @@
 import { ArrowRight, Coins, Flame, Leaf, Mountain, Plus, RefreshCw, ScrollText, Shield, Sparkles, Swords, WandSparkles } from 'lucide-react'
+import { ProgressionHall } from './ProgressionHall'
+import { type OwnedArtifact, ARTIFACTS, artifactEffectText } from './progression'
 import { useState } from 'react'
-import { DEFAULT_STAGE_ID, STAGES, getStage, type StageId } from './campaign'
+import { DEFAULT_STAGE_ID, ENDLESS_STAGE, STAGES, getStage, type StageId } from './campaign'
 import { getUpgradeLevel, UPGRADE_TYPES, type BattleState } from './combat'
 import { ENEMY_NAMES, LANE_NAMES, makeWave } from './combat-data'
 import { BREAKTHROUGH_COSTS, EXPANSION_COST, MAX_SEATS, REALM_NAMES, RECRUIT_COST, ROLE_INFO, type Disciple, type SectAction, type SectSave, type Seat } from './model'
@@ -68,12 +70,12 @@ export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
     {!firstSeat && <section className="sect-panel sect-routes" aria-label="选择关卡">
       <h2>选择关卡</h2>
       <div className="sect-route-options">
-        {STAGES.map(route => <button type="button" key={route.id} aria-pressed={stageId === route.id}
+        {[...STAGES, ENDLESS_STAGE].map(route => <button type="button" key={route.id} aria-pressed={stageId === route.id}
           className="sect-route-card" onClick={() => setStageId(route.id)}>
-          <img alt="" src={artRoot + (route.id === 'mountain' ? 'battlefield' : 'battlefield-' + route.id) + '.webp'} />
-          <span><strong>{route.name}</strong><b>{route.waveCount} 波</b></span>
+          <img alt="" src={artRoot + (route.id === 'mountain' || route.id === 'endless' ? 'battlefield' : 'battlefield-' + route.id) + '.webp'} />
+          <span><strong>{route.name}</strong><b>{route.id === 'endless' ? '无限层' : route.waveCount + ' 波'}</b></span>
           <small>{route.routeRule}</small>
-          <small>通关 {route.clearMaterials}～{route.clearMaterials + 2} 份材料</small>
+          <small>{route.id === 'endless' ? '逐层奖励 · 随时撤回' : '通关 ' + route.clearMaterials + '～' + (route.clearMaterials + 2) + ' 份材料'}</small>
         </button>)}
       </div>
       <button type="button" className="sect-button sect-button-gold" onClick={() => onBegin(stageId)} disabled={busy}>
@@ -97,6 +99,7 @@ export function SectHall({ save, busy, onAction, onBegin }: HallProps) {
           onClick={() => openSeat(seat.id === chosenSeatId ? null : seat.id)}><Plus size={16} aria-hidden="true" /> 第 {seat.id} 席 · {seat.id === chosenSeatId ? '收起候选' : '查看候选'}</button>)}
       </div>}
     </section>}
+    {!firstSeat && <ProgressionHall save={save} busy={busy} onAction={onAction} />}
     {!firstSeat && openedSeat && <Recruitment key={openedSeat.id} seat={openedSeat} balance={save.materials} busy={busy} onAction={onAction} />}
   </div>
 }
@@ -166,11 +169,12 @@ function DiscipleCard({ disciple, balance, busy, expanded, onToggle, onAction }:
   </article>
 }
 
-export function SectResult({ report, materials, balance, claimed, busy, onReturn }: {
+export function SectResult({ report, materials, balance, claimed, drop, busy, onReturn }: {
   report: BattleState
   materials: number
   balance: number
   claimed?: boolean
+  drop?: OwnedArtifact
   busy: boolean
   onReturn: () => void
 }) {
@@ -181,12 +185,14 @@ export function SectResult({ report, materials, balance, claimed, busy, onReturn
   return <section className="sect-panel sect-result" data-outcome={won ? 'won' : 'lost'} style={{ backgroundImage: 'linear-gradient(#09161276, #091612 58%), url("' + hallArtwork + '")' }}>
     <div className="sect-result-head">
       <div className="sect-seal"><Mountain size={27} aria-hidden="true" /></div>
-      <h1>{won ? '山门无恙' : '山门失守'}</h1>
-      <p>{report.stageId ? stage.name : '归山道'} · 守完 {report.completedWaves}/{stage.waveCount} 波 · 山门余 {report.gate} 点耐久</p>
+      <h1>{report.retreated ? '携获归宗' : won ? '山门无恙' : '山门失守'}</h1>
+      <p>{report.stageId ? stage.name : '归山道'} · 守完 {report.completedWaves}{report.stageId === 'endless' ? ' 层' : '/' + stage.waveCount + ' 波'} · 山门余 {report.gate} 点耐久</p>
       {report.kills !== undefined && <p>击败 {report.kills} 敌 · 临阵强化 {upgrades} 次</p>}
     </div>
     <div className="sect-reward"><Coins size={20} aria-hidden="true" /><strong>历练材料 +{materials}</strong><span>{claimed ? '已领取 · ' : '领取后 · '}{nextBalance} 份</span></div>
-    {report.stageId && <p className="sect-note">{won
+    {drop && <p className="sect-note">法器已入库 · {ARTIFACTS[drop.definitionId].name + ' · ' + artifactEffectText(drop.definitionId, drop.level)}</p>}
+    {!claimed && report.completedWaves >= 1 && <p className="sect-note">领取时有机会获得法器，守成层数越高，掉落机会与品阶越高。</p>}
+    {report.stageId && <p className="sect-note">{report.stageId === 'endless' ? '守至第 ' + report.completedWaves + ' 层，历练材料随守成层数增长。' : won
       ? '通关 ' + stage.clearMaterials + ' 份 · 山门耐久奖励 ' + (materials - stage.clearMaterials) + ' 份'
       : '失守按已守波数结算，本关败局最多可得 ' + stage.partialMaterials + ' 份。'}</p>}
     <div className="sect-result-columns">

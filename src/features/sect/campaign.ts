@@ -1,7 +1,8 @@
 import type { Lane } from './combat-data.ts';
 
 export const DEFAULT_STAGE_ID = 'mountain';
-export type StageId = typeof DEFAULT_STAGE_ID | 'marsh' | 'citadel';
+export const ENDLESS_STAGE_ID = 'endless';
+export type StageId = typeof DEFAULT_STAGE_ID | 'marsh' | 'citadel' | typeof ENDLESS_STAGE_ID;
 
 export interface Stage {
   id: StageId;
@@ -31,11 +32,18 @@ export const STAGES: readonly Stage[] = [
   },
 ];
 
+export const ENDLESS_STAGE: Stage = {
+  id: ENDLESS_STAGE_ID, name: '无尽守阵', description: '守过一波，下一波更强。可随时撤阵并按已守波数结算。',
+  routeRule: '三路同速，敌群随种子变化，每五波有首领。', waveCount: Infinity,
+  clearMaterials: 0, partialMaterials: 0, startingStones: 8,
+};
+
 export function isStageId(value: unknown): value is StageId {
-  return STAGES.some(stage => stage.id === value);
+  return value === ENDLESS_STAGE_ID || STAGES.some(stage => stage.id === value);
 }
 
 export function getStage(stageId?: StageId): Stage {
+  if (stageId === ENDLESS_STAGE_ID) return ENDLESS_STAGE;
   return STAGES.find(stage => stage.id === stageId) ?? STAGES[0];
 }
 
@@ -46,8 +54,9 @@ export function getStageSpeed(stageId: StageId | undefined, lane: Lane | 'trunk'
   return 1;
 }
 
-export function getCampaignMaterials(stageId: StageId, won: boolean, completedWaves: number, gateHp: number): number {
+export function getCampaignMaterials(stageId: StageId, won: boolean, completedWaves: number, gateHp: number, gateMax = 8): number {
+  if (stageId === ENDLESS_STAGE_ID) return completedWaves + 2 * Math.floor(completedWaves / 5);
   const stage = getStage(stageId);
-  if (won) return stage.clearMaterials + (gateHp === 8 ? 2 : gateHp >= 5 ? 1 : 0);
+  if (won) return stage.clearMaterials + (gateHp === gateMax ? 2 : gateHp >= Math.ceil(gateMax * 5 / 8) ? 1 : 0);
   return Math.min(stage.partialMaterials, Math.floor(stage.partialMaterials * completedWaves / (stage.waveCount - 1)));
 }

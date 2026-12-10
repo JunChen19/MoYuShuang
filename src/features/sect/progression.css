@@ -1,0 +1,150 @@
+.sect-progression {
+  display: grid;
+  gap: 12px;
+}
+.sect-progression-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid #40574a;
+  border-radius: 9px;
+  background: #0f201a;
+}
+.sect-progression-nav .sect-button {
+  gap: 5px;
+  padding-inline: 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--sect-muted);
+}
+.sect-progression-nav .sect-button[aria-pressed="true"] {
+  border-color: #6d7e62;
+  color: var(--sect-gold);
+  background: linear-gradient(135deg, #405046, #243931);
+}
+.sect-progression-count {
+  border-radius: 4px;
+  padding: 0 4px;
+  background: #0c1b17a8;
+  font-variant-numeric: tabular-nums;
+}
+.sect-progression-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.sect-progression-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 9px;
+}
+.sect-progression-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sect-progression-card {
+  --progression-accent: #cbd9ce;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--progression-accent) 29%, #253b32);
+  border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--progression-accent) 13%, #142720), #10231c 66%);
+}
+.sect-progression [data-building="spring"], .sect-progression [data-rarity="rare"] { --progression-accent: #9edfee; }
+.sect-progression [data-building="tree"] { --progression-accent: #abe3ae; }
+.sect-progression [data-building="array"], .sect-progression [data-rarity="epic"] { --progression-accent: #dfbbf1; }
+.sect-progression [data-rarity="common"] { --progression-accent: #cbd9ce; }
+.sect-progression [data-rarity="legendary"] { --progression-accent: #f6d58c; }
+.sect-progression-card-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.sect-progression-card-title h3 {
+  margin-bottom: 2px;
+  color: #f3ecda;
+  font-family: var(--sect-serif);
+  font-size: 1.05rem;
+}
+.sect-progression-mark {
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border: 1px solid color-mix(in srgb, var(--progression-accent) 50%, transparent);
+  border-radius: 7px;
+  color: var(--progression-accent);
+  background: color-mix(in srgb, var(--progression-accent) 14%, #11261f);
+}
+.sect-progression-rarity {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--progression-accent) 45%, transparent);
+  border-radius: 4px;
+  color: var(--progression-accent);
+  background: color-mix(in srgb, var(--progression-accent) 11%, #11261f);
+  font-size: .73rem;
+  line-height: 1.4;
+}
+.sect-progression-card > p, .sect-progression-empty {
+  color: var(--sect-muted);
+  font-size: .82rem;
+}
+.sect-progression-effects {
+  align-self: start;
+  padding: 5px 8px;
+  border-left: 2px solid color-mix(in srgb, var(--progression-accent) 65%, transparent);
+  color: var(--progression-accent);
+  background: #0b1a1578;
+  font-size: .8rem;
+}
+.sect-progression-card .sect-button {
+  justify-self: stretch;
+}
+.sect-progression-card .sect-select {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.sect-progression-card .sect-select select {
+  width: 100%;
+}
+.sect-progression-market-head, .sect-progression-sale-options, .sect-progression-confirm, .sect-progression-rarities {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.sect-progression-market-head { justify-content: space-between; }
+.sect-progression-rarities { gap: 4px; }
+.sect-progression-empty {
+  padding: 13px;
+  border: 1px dashed #4d6157;
+  border-radius: 7px;
+}
+.sect-progression-sale {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #40574a;
+  border-radius: 7px;
+  background: #10231c;
+}
+.sect-progression-sale p { color: var(--sect-muted); font-size: .83rem; }
+.sect-progression-sale-options > button { margin-left: auto; }
+.sect-progression-confirm {
+  padding: 8px;
+  background: #312d1b;
+  border: 1px solid #7c6946;
+  border-radius: 6px;
+}
+.sect-progression-confirm p { flex: 1 1 245px; color: #f0dbaf; }
+@media (max-width: 380px) {
+  .sect-progression-nav .sect-button { gap: 3px; font-size: .75rem; }
+  .sect-progression-nav .sect-button svg { width: 14px; }
+}

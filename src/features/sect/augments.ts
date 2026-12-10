@@ -1,4 +1,4 @@
-import { getStage } from './campaign.ts';
+import { ENDLESS_STAGE_ID, getStage } from './campaign.ts';
 import type { BattleState } from './combat.ts';
 
 export const AUGMENTS = {
@@ -21,10 +21,22 @@ export interface AugmentOffer {
 
 export interface AugmentChoice extends AugmentOffer {
   wave: number;
+  stacks?: number;
 }
 
 export function augmentMultiplier(state: BattleState, id: AugmentId): number {
-  return state.augmentChoices?.some(choice => choice.id === id) ? AUGMENTS[id].multiplier : 1;
+  const count = state.augmentChoices?.find(choice => choice.id === id);
+  if (!count) return 1;
+  return 1 + (AUGMENTS[id].multiplier - 1) * stackStrength(count.stacks ?? 1);
+}
+
+function stackStrength(stacks: number): number {
+  return 2 - 0.5 ** (stacks - 1);
+}
+
+export function getCleaveMultiplier(state: BattleState, discipleId: string): number {
+  const choice = state.augmentChoices?.find(choice => choice.id === 'cleave' && choice.discipleId === discipleId);
+  return choice ? Math.min(1, AUGMENTS.cleave.multiplier * stackStrength(choice.stacks ?? 1)) : 0;
 }
 
 export function getAugmentOffers(state: BattleState): AugmentOffer[] {
@@ -39,11 +51,14 @@ export function getAugmentOffers(state: BattleState): AugmentOffer[] {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return Math.floor((seed / 0x100000000) * size);
   };
-  const pool = (Object.keys(AUGMENTS) as AugmentId[]).filter(id =>
-    (id !== 'cleave' || eligible.length > 0) && !state.augmentChoices?.some(choice => choice.id === id));
+  const available = (Object.keys(AUGMENTS) as AugmentId[]).filter(id => id !== 'cleave' || eligible.length > 0);
+  const pool = available.filter(id => !state.augmentChoices?.some(choice => choice.id === id));
+  const repeats = state.stageId === ENDLESS_STAGE_ID && pool.length < 3
+    ? available.filter(id => !pool.includes(id)) : [];
   const offers: AugmentOffer[] = [];
-  while (pool.length > 0 && offers.length < 3) {
-    const [id] = pool.splice(index(pool.length), 1);
+  while ((pool.length || repeats.length) && offers.length < 3) {
+    const candidates = pool.length ? pool : repeats;
+    const [id] = candidates.splice(index(candidates.length), 1);
     offers.push(id === 'cleave' ? { id, discipleId: eligible[index(eligible.length)].disciple.id } : { id });
   }
   return offers;
@@ -52,11 +67,15 @@ export function getAugmentOffers(state: BattleState): AugmentOffer[] {
 export function chooseAugment(state: BattleState, requested: AugmentOffer): BattleState {
   const offer = getAugmentOffers(state).find(offer => offer.id === requested.id && offer.discipleId === requested.discipleId);
   if (!offer) return state;
+  const choices = state.augmentChoices ?? [];
+  const prior = choices.find(choice => choice.id === offer.id && choice.discipleId === offer.discipleId);
+  const chosen = { ...offer, wave: state.wave, ...(prior && { stacks: (prior.stacks ?? 1) + 1 }) };
+  const next = { ...state, augmentChoices: [...choices.filter(choice => choice !== prior), chosen] };
+  const healthChange = augmentMultiplier(next, 'health') / augmentMultiplier(state, 'health');
   return {
-    ...state,
-    augmentChoices: [...(state.augmentChoices ?? []), { ...offer, wave: state.wave }],
+    ...next,
     units: offer.id === 'health' ? state.units.map(unit => {
-      const maxHp = augmentedMaxHp(unit.maxHp, AUGMENTS.health.multiplier);
+      const maxHp = augmentedMaxHp(unit.maxHp, healthChange);
       return { ...unit, maxHp, hp: unit.hp > 0 ? unit.hp + maxHp - unit.maxHp : 0 };
     }) : state.units,
   };

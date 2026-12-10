@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { applySect, applySectChange, battleMaterials, loadSect, sectStorageKey } from '../src/features/sect/model.ts'
 
+import {
+  ARTIFACTS, RARITIES, battleArtifactDrop, getExpeditionDisciples, getProgressionBonuses,
+  previewArtifactSale,
+} from '../src/features/sect/progression.ts'
+
 const entries = new Map()
 const lockQueues = new Map()
 
@@ -203,4 +208,104 @@ test('campaign settlement follows the saved stage and final gate and survives re
     assert.deepEqual(await loadSect(), save)
     assert.equal((await applySectChange(null, save.revision, claim)).accepted, false)
   }
+})
+
+
+test('legacy saves get detached progression defaults and partial metadata is rejected without rewriting', async () => {
+  const { buildings, artifacts, market, ...legacy } = await found()
+  const key = sectStorageKey()
+  entries.set(key, JSON.stringify(legacy))
+  assert.deepEqual(await loadSect(), { ...legacy, buildings, artifacts, market })
+  assert.deepEqual(JSON.parse(entries.get(key)), legacy)
+  for (const malformed of [
+    { ...legacy, buildings: { ...buildings, tree: -1 }, artifacts, market },
+    { ...legacy, buildings, artifacts },
+    { ...legacy, buildings, artifacts: [{ ...market[0], id: 'item', level: 1, equippedTo: 'absent' }], market },
+    { ...legacy, buildings, artifacts: [{ ...market[0], level: 1, equippedTo: null }], market },
+  ]) {
+    const bytes = JSON.stringify(malformed)
+    entries.set(key, bytes)
+    await assert.rejects(loadSect())
+    assert.equal(entries.get(key), bytes)
+  }
+})
+
+test('building bonuses, purchases, upgrades, equipment replacement, and protected sales persist', async () => {
+  let save = await found()
+  entries.set(sectStorageKey(), JSON.stringify({ ...save, materials: 40 }))
+  save = await loadSect()
+  const change = async action => {
+    const result = await applySectChange(null, save.revision, action)
+    assert.equal(result.accepted, true)
+    save = result.save
+  }
+  for (const building of ['spring', 'tree', 'array', 'spring']) {
+    await change({ type: 'upgradeBuilding', building })
+  }
+  assert.equal(save.materials, 21)
+  assert.deepEqual(getProgressionBonuses(save), { damage: 1.1, health: 1.08, gate: 1 })
+  const [first, second] = save.market
+  await change({ type: 'buyArtifact', offerId: first.id })
+  assert.equal((await applySectChange(null, save.revision, { type: 'buyArtifact', offerId: first.id })).accepted, false)
+  await change({ type: 'buyArtifact', offerId: second.id })
+  await change({ type: 'upgradeArtifact', artifactId: second.id })
+  const discipleId = save.seats[0].disciple.id
+  await change({ type: 'equipArtifact', artifactId: second.id, discipleId })
+  assert.equal(getExpeditionDisciples(save)[0].artifact.health, 1.12)
+  await change({ type: 'equipArtifact', artifactId: first.id, discipleId })
+  assert.deepEqual(getExpeditionDisciples(save)[0].artifact, { damage: 1.05, health: 1, lifesteal: 0, slow: 0 })
+  const sale = previewArtifactSale(save, 'rare')
+  assert.deepEqual(sale, { count: 1, materials: 3 })
+  assert.equal((await applySectChange(null, save.revision, { type: 'sellArtifacts', belowRarity: 'rare', expected: { count: 2, materials: 5 } })).accepted, false)
+  await change({ type: 'sellArtifacts', belowRarity: 'rare', expected: sale })
+  assert.equal(save.materials, 12)
+  assert.deepEqual(save.artifacts.map(artifact => artifact.id), [first.id])
+  const oldStock = save.market
+  await change({ type: 'refreshMarket' })
+  assert.equal(save.materials, 10)
+  assert.equal(save.market.length, 3)
+  assert.ok(save.market.every(offer => !oldStock.some(old => old.id === offer.id)))
+  assert.deepEqual(await loadSect(), save)
+})
+
+test('endless settlement awards a seeded drop once and validates upgraded gate capacity', async () => {
+  let save = await found()
+  const completedWaves = 12
+  const battleId = 'endless-battle'
+  const seed = Array.from({ length: 100 }, (_, index) => index)
+    .find(index => battleArtifactDrop(battleId, index, completedWaves))
+  const artifact = battleArtifactDrop(battleId, seed, completedWaves)
+  const battle = { id: battleId, seed, snapshot: { stageId: 'endless', phase: 'prepare', gate: 11, gateMax: 11 } }
+  save = await applySect(null, save.revision, { type: 'begin', battle })
+  const snapshot = { ...battle.snapshot, phase: 'lost', retreated: true, completedWaves }
+  save = await applySect(null, save.revision, { type: 'snapshot', battleId, snapshot: { ...snapshot, gate: 12 } })
+  const claim = { type: 'settle', battleId, won: false, completedWaves }
+  assert.equal((await applySectChange(null, save.revision, claim)).accepted, false)
+  save = await applySect(null, save.revision, { type: 'snapshot', battleId, snapshot })
+  const results = await Promise.all([
+    applySectChange(null, save.revision, claim),
+    applySectChange(null, save.revision, claim),
+  ])
+  assert.deepEqual(results.map(result => result.accepted), [true, false])
+  save = await loadSect()
+  assert.equal(save.materials, 16)
+  assert.deepEqual(save.lastResult.artifactDrop, artifact)
+  assert.deepEqual(save.artifacts, [artifact])
+  assert.equal((await applySectChange(null, save.revision, claim)).accepted, false)
+})
+
+test('deep endless runs produce more artifact drops and unlock higher rarities', () => {
+  const rarityCounts = completedWaves => {
+    const counts = RARITIES.map(() => 0)
+    for (let seed = 0; seed < 1000; seed++) {
+      const artifact = battleArtifactDrop('battle', seed, completedWaves)
+      if (artifact) counts[RARITIES.indexOf(ARTIFACTS[artifact.definitionId].rarity)]++
+    }
+    return counts
+  }
+  const early = rarityCounts(3)
+  const deep = rarityCounts(21)
+  assert.equal(early[2], 0)
+  assert.equal(early[3], 0)
+  assert.ok(deep[2] + deep[3] > early[0] + early[1])
 })

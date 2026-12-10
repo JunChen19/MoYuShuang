@@ -1,4 +1,6 @@
 import { getCampaignMaterials, getStage, isStageId } from './campaign.ts'
+import { battleArtifactDrop, changeProgression, isOwnedArtifact, isProgression, MAX_BUILDING_LEVEL, openingProgression } from './progression.ts'
+import type { ArtifactStats, OwnedArtifact, Progression, ProgressionAction } from './progression.ts'
 
 export type Role = 'sword' | 'mage' | 'body' | 'array' | 'talisman' | 'alchemist'
 export type Branch = 0 | 1
@@ -10,6 +12,7 @@ export interface Disciple {
   realm: number
   branch: Branch
   variant?: Branch
+  artifact?: ArtifactStats
 }
 
 export const ROLE_INFO = {
@@ -52,9 +55,10 @@ export interface BattleResult<T> {
   completedWaves: number
   materials: number
   report: T
+  artifactDrop?: OwnedArtifact
 }
 
-export interface SectSave<T> {
+export interface SectSave<T> extends Progression {
   version: typeof SAVE_VERSION
   revision: number
   materials: number
@@ -74,6 +78,7 @@ export type SectAction<T> =
   | { type: 'snapshot'; battleId: string; snapshot: T }
   | { type: 'settle'; battleId: string; won: boolean; completedWaves: number; report?: T }
   | { type: 'dismissResult'; battleId: string }
+  | ProgressionAction
 
 export function sectStorageKey(accountId?: string | null) {
   return accountId ? `moyushuang:sect:account:${encodeURIComponent(accountId)}` : 'moyushuang:sect:guest'
@@ -91,6 +96,7 @@ function drawSeat(id: number, refreshed = false): Seat {
 
 function openingSave<T>(): SectSave<T> {
   return {
+    ...openingProgression(),
     version: SAVE_VERSION,
     revision: 0,
     materials: 0,
@@ -121,6 +127,7 @@ function isDisciple(value: unknown): value is Disciple {
   if (!isRecord(value)) return false
   return isId(value.id) && isId(value.name) && ROLES.includes(value.role as Role)
     && isInteger(value.realm, 0, REALM_NAMES.length - 1) && isBranch(value.branch)
+    && value.artifact === undefined
     && (value.variant === undefined || (value.realm >= 2 && isBranch(value.variant)))
 }
 
@@ -133,13 +140,24 @@ function stageOf(report: unknown) {
   return isRecord(report) ? report.stageId : undefined
 }
 
+function gateMaximum(report: Record<string, unknown>): number | null {
+  if (report.gateMax === undefined) return 8
+  return isInteger(report.gateMax, 8, 8 + MAX_BUILDING_LEVEL) ? report.gateMax : null
+}
+
 function isOutcome(won: unknown, completedWaves: unknown, report: unknown): completedWaves is number {
   const stageId = stageOf(report)
   if (stageId !== undefined) {
     if (!isStageId(stageId) || !isRecord(report) || report.completedWaves !== completedWaves) return false
+    const gateMax = gateMaximum(report)
+    if (gateMax === null) return false
     const total = getStage(stageId).waveCount
+    if (stageId === 'endless') {
+      return won === false && report.phase === 'lost' && isInteger(completedWaves, 0)
+        && (report.retreated === true ? isInteger(report.gate, 1, gateMax) : report.gate === 0)
+    }
     return won === true
-      ? report.phase === 'won' && completedWaves === total && isInteger(report.gate, 1, 8)
+      ? report.phase === 'won' && completedWaves === total && isInteger(report.gate, 1, gateMax)
       : won === false && report.phase === 'lost' && report.gate === 0 && isInteger(completedWaves, 0, total - 1)
   }
   return won === true
@@ -148,8 +166,11 @@ function isOutcome(won: unknown, completedWaves: unknown, report: unknown): comp
 }
 
 export function battleMaterials(won: boolean, completedWaves: number, report?: unknown) {
-  if (isRecord(report) && isStageId(report.stageId) && isInteger(report.gate, 0, 8)) {
-    return getCampaignMaterials(report.stageId, won, completedWaves, report.gate)
+  if (isRecord(report) && isStageId(report.stageId)) {
+    const gateMax = gateMaximum(report)
+    if (gateMax !== null && isInteger(report.gate, 0, gateMax)) {
+      return getCampaignMaterials(report.stageId, won, completedWaves, report.gate, gateMax)
+    }
   }
   return won ? 6 : Math.min(3, Math.floor(completedWaves / 2))
 }
@@ -157,6 +178,9 @@ export function battleMaterials(won: boolean, completedWaves: number, report?: u
 function isResult(value: unknown): boolean {
   return isRecord(value) && isId(value.battleId) && isOutcome(value.won, value.completedWaves, value.report)
     && value.materials === battleMaterials(value.won === true, value.completedWaves, value.report)
+    && (value.artifactDrop === undefined || (isOwnedArtifact(value.artifactDrop)
+      && value.completedWaves > 0 && value.artifactDrop.id === `drop:${value.battleId}`
+      && value.artifactDrop.level === 1 && value.artifactDrop.equippedTo === null))
     && value.report !== undefined && value.report !== null
 }
 
@@ -169,6 +193,7 @@ function isSave<T>(value: unknown): value is SectSave<T> {
 
   let hasFoundingDraft = false
   const discipleIds = new Set<string>()
+  const recruitedIds = new Set<string>()
   for (let index = 0; index < value.seats.length; index++) {
     const seat: unknown = value.seats[index]
     if (!isRecord(seat) || seat.id !== index + 1 || typeof seat.refreshed !== 'boolean'
@@ -177,6 +202,7 @@ function isSave<T>(value: unknown): value is SectSave<T> {
       if (seat.candidates.length || discipleIds.has(seat.disciple.id)
         || (hasFoundingDraft && index < FOUNDING_SEATS)) return false
       discipleIds.add(seat.disciple.id)
+      recruitedIds.add(seat.disciple.id)
       continue
     }
     if (seat.disciple !== null) return false
@@ -193,6 +219,7 @@ function isSave<T>(value: unknown): value is SectSave<T> {
     if (index < FOUNDING_SEATS) hasFoundingDraft = true
   }
 
+  if (!isProgression(value, recruitedIds)) return false
   if (hasFoundingDraft && (value.seats.length !== FOUNDING_SEATS || value.materials !== 0
     || value.settledBattleIds.length || value.battle !== null || value.lastResult !== null)) return false
   if (value.battle !== null && (!isBattle(value.battle)
@@ -205,8 +232,10 @@ function readOrCreate<T>(key: string): SectSave<T> {
   const raw = localStorage.getItem(key)
   if (raw !== null) {
     const parsed: unknown = JSON.parse(raw)
-    if (!isSave<T>(parsed)) throw new Error('无法读取宗门存档，存档版本或内容不受支持。')
-    return parsed
+    const legacy = isRecord(parsed) && !['buildings', 'artifacts', 'market'].some(field => Object.hasOwn(parsed, field))
+    const save = legacy ? { ...parsed, ...openingProgression() } : parsed
+    if (!isSave<T>(save)) throw new Error('无法读取宗门存档，存档版本或内容不受支持。')
+    return save
   }
   const save = openingSave<T>()
   localStorage.setItem(key, JSON.stringify(save))
@@ -285,9 +314,13 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
       const report = stageOf(snapshot) === undefined ? action.report ?? snapshot : snapshot
       if (stageOf(report) !== stageOf(snapshot) || !isOutcome(action.won, action.completedWaves, report)) return save
       const materials = battleMaterials(action.won, action.completedWaves, report)
+      const artifactDrop = battleArtifactDrop(action.battleId, save.battle.seed, action.completedWaves)
+      if (artifactDrop && (save.artifacts.some(artifact => artifact.id === artifactDrop.id)
+        || save.market.some(offer => offer.id === artifactDrop.id))) return save
       return {
         ...save,
         materials: save.materials + materials,
+        artifacts: artifactDrop ? [...save.artifacts, artifactDrop] : save.artifacts,
         battle: null,
         lastResult: {
           battleId: action.battleId,
@@ -295,12 +328,15 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
           completedWaves: action.completedWaves,
           materials,
           report,
+          ...(artifactDrop && { artifactDrop }),
         },
         settledBattleIds: [...save.settledBattleIds, action.battleId],
       }
     }
     case 'dismissResult':
       return save.lastResult?.battleId === action.battleId ? { ...save, lastResult: null } : save
+    default:
+      return founded && !save.battle ? changeProgression(save, action) : save
   }
 }
 
