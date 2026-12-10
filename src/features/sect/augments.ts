@@ -1,5 +1,5 @@
 import { ENDLESS_STAGE_ID, getStage } from './campaign.ts';
-import type { BattleState } from './combat.ts';
+import { getBattleUnitMaxHp, type BattleState } from './combat.ts';
 
 const BASE_AUGMENTS = {
   damage: { name: '同门砺刃', description: '全队普攻伤害 +20%。', multiplier: 1.2 },
@@ -139,11 +139,10 @@ export function chooseAugment(state: BattleState, requested: AugmentOffer): Batt
   const prior = choices.find(choice => choice.id === offer.id && choice.discipleId === offer.discipleId);
   const chosen = { ...offer, wave: state.wave, ...(prior && { stacks: (prior.stacks ?? 1) + 1 }) };
   const next = { ...state, augmentChoices: [...choices.filter(choice => choice !== prior), chosen] };
-  const healthChange = augmentMultiplier(next, 'health') / augmentMultiplier(state, 'health');
   return {
     ...next,
     units: offer.id === 'health' ? state.units.map(unit => {
-      const maxHp = augmentedMaxHp(unit.maxHp, healthChange);
+      const maxHp = getBattleUnitMaxHp(next, unit);
       return { ...unit, maxHp, hp: unit.hp > 0 ? unit.hp + maxHp - unit.maxHp : 0 };
     }) : state.units,
   };

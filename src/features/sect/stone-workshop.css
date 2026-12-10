@@ -1,0 +1,89 @@
+.sect .sect-stone-workshop {
+  padding: 12px;
+  background: linear-gradient(145deg, #23352b, #172920 70%);
+}
+
+.sect-stone-controls, .sect-stone-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.sect-stone-row { justify-content: space-between; }
+
+.sect-stone-summary {
+  color: var(--sect-gold);
+  cursor: pointer;
+  line-height: 1.5;
+}
+
+.sect-stone-summary span { font-family: var(--sect-serif); font-weight: 700; letter-spacing: .08em; }
+.sect-stone-summary b { display: inline-flex; float: right; align-items: center; gap: 5px; font-size: .85rem; }
+.sect-stone-body { display: grid; gap: 10px; margin-top: 10px; }
+.sect-stone-row strong { color: var(--sect-gold); }
+
+.sect-stone-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.sect-stone-workshop .sect-button {
+  min-height: 38px;
+  padding: 5px 8px;
+  white-space: normal;
+}
+
+.sect-stone-workshop .sect-button:disabled {
+  cursor: default;
+  color: var(--sect-muted);
+  opacity: .8;
+}
+
+.sect-stone-nav .sect-button[aria-pressed="true"] { color: var(--sect-gold); }
+
+.sect-stone-content { display: grid; gap: 8px; }
+.sect-stone-content p, .sect-stone-row { font-size: .82rem; }
+.sect-stone-content p, .sect-stone-row small { color: var(--sect-muted); }
+
+.sect-stone-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sect-stone-row {
+  min-width: 0;
+  padding: 7px 9px;
+  background: #14271f;
+  border: 1px solid var(--sect-rule);
+  border-radius: 6px;
+}
+
+.sect-stone-row > div { display: grid; gap: 3px; flex: 1 1 120px; }
+.sect-stone-row .sect-button { flex-shrink: 0; }
+
+.sect-stone-workshop input[type="number"] {
+  max-width: 6rem;
+  min-height: 38px;
+  padding: 3px 6px;
+  color: inherit;
+  border: 1px solid #59786c;
+  border-radius: 6px;
+  background: #1b352b;
+  font: inherit;
+}
+
+.sect-stone-workshop input:focus-visible { outline: 2px solid var(--sect-gold); outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  .sect-stone-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 360px) {
+  .sect-stone-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -311,7 +311,7 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
   const kind = effect.kind
   const role = effect.role
   const siphon = kind === 'enemy-cast' && effect.bossVariant === 'siphon'
-  const color = siphon ? '#c7b9ff' : spellColors[kind] ?? (role ? roles[role].color : '#ffd88f')
+  const color = kind === 'trap' ? effect.trapType === 'frost' ? '#b2e5f5' : '#f1cd83' : siphon ? '#c7b9ff' : spellColors[kind] ?? (role ? roles[role].color : '#ffd88f')
   const displaced = effect.displacedFrom && effectPoint(effect.displacedFrom)
   return <g className="sect-fx" data-kind={kind} data-role={role} style={{ '--sect-fx-color': color } as CSSProperties}>
     {(kind === 'sword' || kind === 'mountain' || kind === 'guard' || kind === 'legacy') && <g transform={`translate(${position(to)})`}>
@@ -352,6 +352,12 @@ function BattleFlare({ effect }: { effect: BattleEffect }) {
         <path className="sect-fx-stroke" d="M-21 0 0 -8 21 0 0 8Z M-15 0 H15 M0 -5 V5" />
       </g>
     </>}
+    {kind === 'trap' && <g transform={`translate(${position(from)})`}>
+      <ellipse className="sect-fx-halo" rx="35" ry="17" />
+      <path className="sect-fx-stroke" d={effect.trapType === 'frost'
+        ? 'M-24 0 H24 M0 -15 V15 M-16 -10 16 10 M-16 10 16 -10'
+        : 'M3 -35 -8 -12 3 -12 -4 7 19 -20 7 -20 13 -35Z'} />
+    </g>}
     {kind === 'burn' && <g transform={`translate(${position(to)})`}>
       <path className="sect-burn-embers" d="M-12 -6 Q-19 -17 -8 -24 Q-10 -15 -4 -14 Q-5 -24 4 -31 Q3 -23 9 -19 Q17 -11 10 -6Z" />
     </g>}
@@ -486,6 +492,23 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
           </g>
         })}
       </g>}
+      <g className="sect-road-traps" pointerEvents="none">
+        {(state.roadTraps ?? []).map(trap => {
+          const point = project(CELLS[trap.cell])
+          const cell = CELLS[trap.cell]
+          const road = cell.lane === 'trunk' ? trunkName : LANE_NAMES[cell.lane]
+          const label = trap.type === 'frost' ? '寒霜阵' : '落雷阵'
+          return <g key={trap.cell} transform={`translate(${position(point)})`} data-type={trap.type}
+            data-exhausted={trap.charges === 0} data-triggered={!state.paused && trap.cooldown > 7}
+            className="sect-road-trap" aria-label={road + label + '，剩余 ' + trap.charges + ' 次'}>
+            <title>{road + label + ' · 剩余 ' + trap.charges + ' 次'}</title>
+            <path d="M0 -13 22 0 0 13 -22 0Z" />
+            <ellipse className="sect-trap-pulse" rx="27" ry="16" />
+            <text y="3">{trap.type === 'frost' ? '霜' : '雷'}</text>
+            <circle cx="18" cy="-10" r="7" /><text className="sect-trap-charges" x="18" y="-7">{trap.charges}</text>
+          </g>
+        })}
+      </g>
       <g className="sect-boss-telegraphs" aria-hidden="true" pointerEvents="none">
         {enemies.map(({ enemy, point }) => {
           if (enemy.castTicks <= 0) return null

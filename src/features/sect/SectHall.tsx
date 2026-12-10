@@ -196,12 +196,13 @@ export function SectResult({ report, materials, balance, claimed, drop, busy, on
     {report.stageId && <p className="sect-note">{report.stageId === 'endless' ? '守至第 ' + report.completedWaves + ' 层，历练材料随守成层数增长。' : won
       ? '通关 ' + stage.clearMaterials + ' 份 · 山门耐久奖励 ' + (materials - stage.clearMaterials) + ' 份'
       : '失守按已守波数结算，本关败局最多可得 ' + stage.partialMaterials + ' 份。'}</p>}
+    <p className="sect-note">专精 {report.units.filter(unit => unit.specialization).length} 人 · 精炼 {report.units.reduce((total, unit) => total + (unit.refinements?.damage ?? 0) + (unit.refinements?.health ?? 0), 0)} 次 · 机关 {report.roadTraps?.length ?? 0} 座</p>
     <AugmentDraft state={report} onChoose={() => {}} />
     <div className="sect-result-columns">
       <div><h3>失守路线</h3>{report.leaks.length === 0 ? <p>无敌人入门</p> : <ul>{report.leaks.map((leak, index) =>
         <li key={index}>第 {leak.wave} 波 · {LANE_NAMES[leak.lane]} · {ENEMY_NAMES[leak.kind]} −{leak.damage} 耐久</li>)}</ul>}</div>
-      <div><h3>倒地弟子</h3>{report.fallen.length === 0 ? <p>无弟子倒地</p> : <ul>{report.fallen.map(unit =>
-        <li key={unit.discipleId}>第 {unit.wave} 波 · {unit.name}</li>)}</ul>}<p>所有弟子回宗后恢复。</p></div>
+      <div><h3>倒地弟子</h3>{report.fallen.length === 0 ? <p>无弟子倒地</p> : <ul>{report.fallen.map((unit, index) =>
+        <li key={unit.discipleId + '-' + index}>第 {unit.wave} 波 · {unit.name}</li>)}</ul>}<p>所有弟子回宗后恢复。</p></div>
     </div>
     {nextBalance < BREAKTHROUGH_COSTS[0] && <p className="sect-note">离首次筑基还差 {BREAKTHROUGH_COSTS[0] - nextBalance} 份材料。</p>}
     <button className="sect-button sect-button-main" type="button" disabled={busy} onClick={onReturn}>

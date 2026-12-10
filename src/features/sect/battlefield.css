@@ -378,3 +378,16 @@
   .sect-support-badge text { font-size: 12px; }
   .sect-support-badge > path, .sect-support-badge > rect { stroke-width: 2; }
 }
+
+.sect-road-trap { color: #b2e5f5; }
+.sect-road-trap[data-type="thunder"] { color: #f1cd83; }
+.sect-road-trap > path { fill: #153e49b8; stroke: currentColor; stroke-width: 1.5; }
+.sect-road-trap[data-type="thunder"] > path { fill: #493719b8; }
+.sect-road-trap text { fill: currentColor; font-size: 10px; text-anchor: middle; font-family: var(--sect-serif); }
+.sect-road-trap circle { fill: #172d24; stroke: currentColor; stroke-width: 1; }
+.sect-road-trap .sect-trap-charges { font: 8px sans-serif; }
+.sect-road-trap[data-exhausted="true"] { opacity: .35; }
+.sect-trap-pulse { fill: none; stroke: currentColor; opacity: 0; }
+.sect-road-trap[data-triggered="true"] .sect-trap-pulse { opacity: .8; animation: sect-trap-trigger .3s ease-out infinite; }
+@keyframes sect-trap-trigger { from { transform: scale(.8); opacity: .8; } to { transform: scale(1.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sect-road-trap[data-triggered="true"] .sect-trap-pulse { animation: none; } }

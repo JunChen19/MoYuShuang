@@ -11,12 +11,19 @@ import {
   getAttackCells, getSkillCells, getUpgradeLevel, healthMultiplier, isUpgradeSupported, powerMultiplier,
 } from './upgrades.ts';
 import type { UpgradeType } from './upgrades.ts';
+import { getRefinementCost, getRefinementRank, isSpecialized, type RefinementType, type SpecializationId } from './specializations.ts';
+import { applyAutoEconomy, type AutoEconomySettings, type EconomyUsage, type RoadTrap, type RoadTrapType } from './stone-economy.ts';
 import { coversAlly, getArrayAuras, HASTE_INTERVAL_FACTOR, MARK_DAMAGE_BONUS, MARK_SHIELD_FACTOR, supportStrength } from './support.ts';
 import {
   applyPathHit, BARRIER_ATTACK_MULTIPLIER, getPathEffects, isFrosted,
   PATH_BARRIER, PATH_BARRIER_TICKS, spreadBurn, takeBurnDamage,
 } from './synergy.ts';
 
+export {
+  getNextRefinementPrice, getRefinementCost, getRefinementRank, getSpecialization,
+  getSpecializationCost, getSpecializations, purchaseSpecialization, REFINEMENT_TYPES,
+} from './specializations.ts';
+export type { RefinementType, Specialization, SpecializationId } from './specializations.ts';
 export { chooseAugment, getAugmentOffers } from './augments.ts';
 export { CELLS, ENEMY_HINTS, ENEMY_NAMES, LANE_NAMES, PADS } from './combat-data.ts';
 export { BOSS_ENCOUNTERS } from './encounters.ts';
@@ -50,9 +57,10 @@ type EnemyEffectPoint = Extract<BattleEffectPoint, { type: 'enemy' }>;
 export interface BattleEffect {
   id: string;
   tick: number;
-  kind: 'attack' | 'array' | 'talisman' | 'tonic' | 'mark' | 'haste' | 'rescue' | Spell | 'legacy' | 'enemy-attack' | 'enemy-cast' | 'burn';
+  kind: 'attack' | 'array' | 'talisman' | 'tonic' | 'mark' | 'haste' | 'rescue' | Spell | 'legacy' | 'enemy-attack' | 'enemy-cast' | 'burn' | 'trap';
   role?: Disciple['role'];
   bossVariant?: BossVariant;
+  trapType?: RoadTrapType;
   from: BattleEffectPoint;
   to: BattleEffectPoint;
   displacedFrom?: EnemyEffectPoint;
@@ -88,6 +96,8 @@ export interface BattleUnit {
   combo: number;
   comboId: number | null;
   upgrades?: Partial<Record<UpgradeType, number>>;
+  specialization?: SpecializationId;
+  refinements?: Partial<Record<RefinementType, number>>;
 }
 
 export interface BattleEnemy {
@@ -116,6 +126,8 @@ export interface BattleEnemy {
   burnNextTick?: number;
   burnPower?: number;
   burnCanSpread?: boolean;
+  embers?: { nextTick: number; pulses: number; damage: number };
+  trapSlowTicks?: number;
   artifactSlowTicks?: number;
   artifactSlow?: number;
   immunityTicks: number;
@@ -150,6 +162,9 @@ export interface BattleState {
   wavePlanVersion?: 2;
   encounterVersion?: typeof ENCOUNTER_VERSION;
   buildVersion?: 1;
+  economyUsage?: EconomyUsage;
+  roadTraps?: RoadTrap[];
+  autoEconomy?: AutoEconomySettings;
   seed: number;
   phase: 'prepare' | 'battle' | 'won' | 'lost';
   paused: boolean;
@@ -227,8 +242,7 @@ export function purchaseUpgrade(state: BattleState, discipleId: string, type: Up
   const { unit, level, cost } = offer;
   const upgraded = { ...unit, upgrades: { ...unit.upgrades, [type]: level + 1 } };
   if (type === 'tank') {
-    upgraded.maxHp = augmentedMaxHp(unitMaxHp(unit.disciple, level + 1, state.bonuses?.health), augmentMultiplier(state, 'health'));
-    upgraded.hp = Math.min(upgraded.maxHp, unit.hp + upgraded.maxHp - unit.maxHp);
+    updateUnitMaxHp(state, upgraded);
   }
   if (type === 'speed' && unit.cooldown > 0) {
     upgraded.cooldown *= powerMultiplier(level) / powerMultiplier(level + 1);
@@ -236,6 +250,21 @@ export function purchaseUpgrade(state: BattleState, discipleId: string, type: Up
   return {
     ...state, stones: state.stones - cost,
     units: state.units.map(candidate => candidate === unit ? upgraded : candidate),
+  };
+}
+
+export function purchaseRefinement(state: BattleState, discipleId: string, type: RefinementType, expectedRank?: number): BattleState {
+  const cost = getRefinementCost(state, discipleId, type, expectedRank);
+  if (cost === null) return state;
+  return {
+    ...state,
+    stones: state.stones - cost,
+    units: state.units.map(unit => {
+      if (unit.disciple.id !== discipleId) return unit;
+      const refined = { ...unit, refinements: { ...unit.refinements, [type]: getRefinementRank(unit, type) + 1 } };
+      if (type === 'health') updateUnitMaxHp(state, refined);
+      return refined;
+    }),
   };
 }
 
@@ -302,6 +331,7 @@ export function configureUnit(state: BattleState, id: string, config: Partial<Un
 export function startWave(state: BattleState): BattleState {
   const preview = getPreview(state);
   if (state.phase !== 'prepare' || !preview || getAugmentOffers(state).length) return state;
+  state = applyAutoEconomy(state, purchaseRefinement);
   const { barrier } = getPathEffects(state.augmentChoices);
   const spawns = preview.groups.flatMap(group => Array.from({ length: group.count }, (_, index) => ({
     tick: (group.firstMs + group.intervalMs * index) / STEP_MS,
@@ -312,7 +342,8 @@ export function startWave(state: BattleState): BattleState {
   return {
     ...state, wavePlanVersion: 2, phase: 'battle', paused: false, tick: 0, spawns, spawnIndex: 0, effects: [],
     units: state.units.map(unit => ({
-      ...unit, cooldown: 0, skillCooldown: 0, tonics: unit.disciple.role === 'alchemist' && unit.config.variant === 1 ? 2 : 3, combo: 0, comboId: null,
+      ...unit, cooldown: 0, skillCooldown: 0, combo: 0, comboId: null,
+      tonics: (unit.disciple.role === 'alchemist' && unit.config.variant === 1 ? 2 : 3) + (isSpecialized(unit, 'alchemist-stock') ? 2 : 0),
       barrier: barrier && unit.padId !== null && unit.hp > 0 ? PATH_BARRIER : 0,
       barrierTicks: barrier && unit.padId !== null && unit.hp > 0 ? PATH_BARRIER_TICKS : 0,
       hasteTicks: 0, legacyTicks: 0,
@@ -336,6 +367,7 @@ export function setPaused(state: BattleState, paused: boolean): BattleState {
 function mutableCopy(state: BattleState): MutableBattleState {
   return {
     ...state, units: state.units.map(unit => ({ ...unit })), enemies: state.enemies.map(enemy => ({ ...enemy })),
+    ...(state.roadTraps && { roadTraps: state.roadTraps.map(trap => ({ ...trap })) }),
     effects: state.effects?.slice(-MAX_BATTLE_EFFECTS) ?? [],
     logs: [...state.logs], leaks: [...state.leaks], fallen: [...state.fallen],
   };
@@ -379,9 +411,22 @@ function realmMultiplier(disciple: Disciple) {
   return 1 + Math.min(disciple.realm * 0.0375, 0.15);
 }
 
-function unitMaxHp(disciple: Disciple, tankLevel: number, health = 1) {
+function unitMaxHp(disciple: Disciple, tankLevel: number, health = 1, refinementRank = 0) {
   const baseHp = Math.round((disciple.role === 'body' ? 210 : 130) * realmMultiplier(disciple));
-  return Math.round(baseHp * healthMultiplier(tankLevel) * health * (disciple.artifact?.health ?? 1));
+  return Math.round(baseHp * (healthMultiplier(tankLevel) + 0.1 * refinementRank) * health * (disciple.artifact?.health ?? 1));
+}
+
+export function getBattleUnitMaxHp(state: BattleState, unit: BattleUnit): number {
+  return augmentedMaxHp(
+    unitMaxHp(unit.disciple, getUpgradeLevel(unit, 'tank'), state.bonuses?.health, getRefinementRank(unit, 'health')),
+    augmentMultiplier(state, 'health'),
+  );
+}
+
+function updateUnitMaxHp(state: BattleState, unit: BattleUnit) {
+  const maxHp = getBattleUnitMaxHp(state, unit);
+  if (unit.hp > 0) unit.hp = Math.min(maxHp, unit.hp + maxHp - unit.maxHp);
+  unit.maxHp = maxHp;
 }
 
 function activeUnits(state: BattleState) {
@@ -426,18 +471,18 @@ function stopEnemy(state: BattleState, enemy: BattleEnemy, ticks: number, force 
 
 function enemyDamage(
   state: BattleState, enemy: BattleEnemy, damage: number,
-  school: 'physical' | 'magic' | 'piercingMagic' = 'physical', attacker?: BattleUnit,
+  school: 'physical' | 'piercingPhysical' | 'magic' | 'piercingMagic' = 'physical', attacker?: BattleUnit, resolved = false,
 ) {
   if (enemy.hp <= 0) return;
   const marked = Boolean(state.stageId) && (enemy.markTicks ?? 0) > 0;
   const physicalShield = marked ? MARK_SHIELD_FACTOR : 0.65;
-  const guard = (enemy.shielded || enemy.bossShieldTicks) && school !== 'piercingMagic' ? physicalShield : 1;
-  const resistance = enemy.kind === 'warden' && school !== 'physical' ? (marked ? 0.75 : 0.5) : 1;
+  const guard = (enemy.shielded || enemy.bossShieldTicks) && (school === 'physical' || school === 'magic') ? physicalShield : 1;
+  const resistance = enemy.kind === 'warden' && (school === 'magic' || school === 'piercingMagic') ? (marked ? 0.75 : 0.5) : 1;
   const artifact = attacker?.disciple.artifact;
   const multiplier = attacker ? (state.bonuses?.damage ?? 1) * (artifact?.damage ?? 1) : 1;
   const protection = enemy.bossVariant === 'guardian' && guardEscortAlive(state) ? 0.55 : 1;
   const previousHp = enemy.hp;
-  enemy.hp = Math.max(0, enemy.hp - damage * multiplier * guard * resistance * protection * (marked ? 1 + (enemy.markBonus ?? 0) : 1));
+  enemy.hp = Math.max(0, enemy.hp - (resolved ? damage : damage * multiplier * guard * resistance * protection * (marked ? 1 + (enemy.markBonus ?? 0) : 1)));
   if (attacker && artifact?.lifesteal) {
     attacker.hp = Math.min(attacker.maxHp, attacker.hp + (previousHp - enemy.hp) * artifact.lifesteal);
   }
@@ -470,6 +515,7 @@ function moveEnemies(state: BattleState, frostMovement: number) {
   const stageSpeed = state.stageId === ENDLESS_STAGE_ID ? getEndlessEnemyScale(state.wave).speed : 1;
   const movement = augmentMultiplier(state, 'slow') * stageSpeed;
   const units = activeUnits(state);
+  const slowField = new Set(units.filter(unit => isSpecialized(unit, 'array-slow')).flatMap(unit => getSkillCells(unit)));
   const blockers = new Map<number, ReturnType<typeof activeUnits>[number]>();
   const counts = new Map<string, { total: number; mobs: number }>();
   for (const enemy of state.enemies.sort(enemyOrder)) {
@@ -477,6 +523,7 @@ function moveEnemies(state: BattleState, frostMovement: number) {
     enemy.controlTicks = Math.max(0, enemy.controlTicks - 1);
     enemy.slowTicks = Math.max(0, enemy.slowTicks - 1);
     if (enemy.artifactSlowTicks) enemy.artifactSlowTicks--;
+    if (enemy.trapSlowTicks) enemy.trapSlowTicks--;
     if (enemy.markTicks) enemy.markTicks--;
     if (enemy.bossShieldTicks) enemy.bossShieldTicks--;
     enemy.immunityTicks = Math.max(0, enemy.immunityTicks - 1);
@@ -487,7 +534,7 @@ function moveEnemies(state: BattleState, frostMovement: number) {
       if (enemy.cell !== (unit.config.targetCell ?? pad.blockCells[0])) return false;
       const occupied = counts.get(unit.disciple.id) ?? { total: 0, mobs: 0 };
       const reserve = unit.disciple.realm >= 1 && unit.disciple.branch === 0;
-      const extra = unit.legacyTicks > 0 ? 2 : 0;
+      const extra = (unit.legacyTicks > 0 ? 2 : 0) + Number(isSpecialized(unit, 'body-wall'));
       return occupied.total < 2 + extra && (isElite(enemy) || !reserve || occupied.mobs < 1 + extra);
     });
     if (blocker) {
@@ -511,7 +558,8 @@ function moveEnemies(state: BattleState, frostMovement: number) {
     const slowed = enemy.slowTicks ? enemy.kind === 'runner' ? 0.4 : 0.65 : 1;
     const terrain = getStageSpeed(state.stageId, CELLS[enemy.cell].lane);
     const artifactSlow = enemy.artifactSlowTicks ? 1 - (enemy.artifactSlow ?? 0) : 1;
-    enemy.progress += ENEMY_STATS[enemy.kind].speed * (STEP_MS / 1000) * slowed * movement * terrain * artifactSlow * (isFrosted(enemy, state.tick) ? frostMovement : 1);
+    const trapSlow = enemy.trapSlowTicks ? 0.7 : 1;
+    enemy.progress += ENEMY_STATS[enemy.kind].speed * (STEP_MS / 1000) * slowed * (slowField.has(enemy.cell) ? 0.75 : 1) * movement * terrain * artifactSlow * trapSlow * (isFrosted(enemy, state.tick) ? frostMovement : 1);
     if (enemy.progress < 1 - 1e-9) continue;
     const next = CELLS[enemy.cell].next;
     if (next !== null) {
@@ -527,6 +575,36 @@ function moveEnemies(state: BattleState, frostMovement: number) {
     if (!state.gate) break;
   }
   return blockers;
+}
+
+function activateRoadTraps(state: MutableBattleState) {
+  if (!state.roadTraps?.length) return;
+  const healthScale = state.stageId === ENDLESS_STAGE_ID ? getEndlessEnemyScale(state.wave).health : 1;
+  const thunderDamage = 45 * (state.bonuses?.damage ?? 1) * Math.sqrt(healthScale);
+  for (const trap of state.roadTraps) {
+    trap.cooldown = Math.max(0, trap.cooldown - 1);
+    if (!trap.charges || trap.cooldown) continue;
+    const targets = state.enemies.filter(enemy => enemy.hp > 0 && enemy.cell === trap.cell).slice(0, 4);
+    if (!targets.length) continue;
+    let damage = 0;
+    for (const enemy of targets) {
+      if (trap.type === 'frost') {
+        enemy.trapSlowTicks = Math.max(enemy.trapSlowTicks ?? 0, 30);
+      } else {
+        enemy.shielded = false;
+        enemy.bossShieldTicks = 0;
+        const previousHp = enemy.hp;
+        enemyDamage(state, enemy, thunderDamage, 'piercingPhysical');
+        damage += previousHp - enemy.hp;
+      }
+    }
+    trap.charges--;
+    trap.cooldown = 10;
+    emitEffect(state, {
+      kind: 'trap', trapType: trap.type, from: { type: 'cell', cell: trap.cell }, to: enemyPoint(targets[0]),
+      ...(damage > 0 ? { damage, defeated: targets[0].hp === 0 } : {}),
+    });
+  }
 }
 
 function adjacentUnits(state: BattleState, unit: BattleUnit & { padId: number }) {
@@ -569,32 +647,33 @@ function unitSkill(state: MutableBattleState, unit: BattleUnit & { padId: number
     if (targets.length) unit.skillCooldown = realm >= 2 && variant ? 75 : 60;
   }
 
-  if (role === 'talisman' && state.stageId) {
-    const target = visible.filter(enemy => (targetCell === null || enemy.cell === targetCell) &&
-      (!eliteOnly || isElite(enemy)) && (!(enemy.markTicks ?? 0) || enemy.castTicks > 0))
-      .sort((a, b) => Number(b.castTicks > 0) - Number(a.castTicks > 0) ||
-        Number(isElite(b)) - Number(isElite(a)) || enemyOrder(a, b))[0];
-    if (target) {
+  if (role === 'talisman') {
+    const echo = isSpecialized(unit, 'talisman-echo');
+    const bind = isSpecialized(unit, 'talisman-bind') ? 1.5 : 1;
+    const targets = state.stageId
+      ? visible.filter(enemy => (targetCell === null || enemy.cell === targetCell) &&
+        (!eliteOnly || isElite(enemy)) && (!(enemy.markTicks ?? 0) || enemy.castTicks > 0))
+        .sort((a, b) => Number(b.castTicks > 0) - Number(a.castTicks > 0) ||
+          Number(isElite(b)) - Number(isElite(a)) || enemyOrder(a, b))
+      : visible.filter(enemy => enemy.cell === (targetCell ?? pad.cells[0]) &&
+        (!eliteOnly || enemy.kind !== 'mob') && (enemy.immunityTicks === 0 || enemy.castTicks));
+    for (const target of targets.slice(0, echo ? 2 : 1)) {
       const previousHp = target.hp;
-      const remaining = target.markTicks ?? 0;
-      const duration = enhancedTicks(realm && branch === 1 ? 55 : 40);
-      target.markTicks = Math.max(remaining, duration);
-      target.markBonus = Math.max(remaining ? target.markBonus ?? 0 : 0, MARK_DAMAGE_BONUS * strength);
-      if (target.castTicks) stopEnemy(state, target, enhancedTicks(8));
-      unit.skillCooldown = (realm && branch === 0 ? 44 : 52) + (realm >= 2 && variant ? 15 : 0);
-      if (realm >= 2 && variant) enemyDamage(state, target, 25 * strength, 'piercingMagic', unit);
-      enemyEffect(state, 'mark', padPoint(unit.padId), target, previousHp, role);
-    }
-  }
-
-  if (role === 'talisman' && !state.stageId) {
-    const cell = targetCell ?? pad.cells[0];
-    const target = visible.find(enemy => enemy.cell === cell && (!eliteOnly || enemy.kind !== 'mob') && (enemy.immunityTicks === 0 || enemy.castTicks));
-    if (target && stopEnemy(state, target, enhancedTicks(realm && branch === 1 ? 30 : 20), false, enhancedTicks(10))) {
-      const previousHp = target.hp;
-      unit.skillCooldown = (realm && branch === 0 ? 60 : 70) + (realm >= 2 && variant ? 15 : 0);
-      if (realm >= 2 && variant) enemyDamage(state, target, 25 * strength, 'piercingMagic', unit);
-      enemyEffect(state, 'talisman', padPoint(unit.padId), target, previousHp, role);
+      if (state.stageId) {
+        const remaining = target.markTicks ?? 0;
+        target.markTicks = Math.max(remaining, enhancedTicks((realm && branch === 1 ? 55 : 40) * bind));
+        target.markBonus = Math.max(remaining ? target.markBonus ?? 0 : 0, MARK_DAMAGE_BONUS * strength + (bind > 1 ? 0.15 : 0));
+        if (target.castTicks) stopEnemy(state, target, enhancedTicks(8 * bind));
+        unit.skillCooldown = realm && branch === 0 ? 44 : 52;
+      } else {
+        if (!stopEnemy(state, target, enhancedTicks((realm && branch === 1 ? 30 : 20) * bind), false, enhancedTicks(10 * bind))) continue;
+        unit.skillCooldown = realm && branch === 0 ? 60 : 70;
+      }
+      if (realm >= 2 && variant) {
+        unit.skillCooldown += 15;
+        enemyDamage(state, target, 25 * strength, 'piercingMagic', unit);
+      }
+      enemyEffect(state, state.stageId ? 'mark' : 'talisman', padPoint(unit.padId), target, previousHp, role);
     }
   }
 
@@ -644,7 +723,7 @@ function attackPriority(unit: BattleUnit): number {
 function unitAttacks(
   state: MutableBattleState, units: ReturnType<typeof activeUnits>, paths: ReturnType<typeof getPathEffects>,
 ) {
-  const auras = state.stageId ? getArrayAuras(units) : undefined;
+  const auras = getArrayAuras(units, Boolean(state.stageId));
   const attackDamage = augmentMultiplier(state, 'damage');
   const attackSpeed = augmentMultiplier(state, 'speed');
   for (const unit of units) {
@@ -664,8 +743,8 @@ function unitAttacks(
     unit.cooldown += hastenedInterval / (powerMultiplier(getUpgradeLevel(unit, 'speed')) * attackSpeed);
     unit.lastAttackTick = state.tick;
     const scale = realmMultiplier(unit.disciple);
-    const strengthened = powerMultiplier(getUpgradeLevel(unit, 'damage'));
-    const auraMultiplier = 1 + (auras?.get(unit)?.bonus ?? 0);
+    const strengthened = powerMultiplier(getUpgradeLevel(unit, 'damage')) + 0.08 * getRefinementRank(unit, 'damage');
+    const auraMultiplier = 1 + (auras.get(unit)?.bonus ?? 0);
     const from = padPoint(unit.padId);
     const barrierDamage = paths.barrierEdge && unit.barrier > 0 ? BARRIER_ATTACK_MULTIPLIER : 1;
     const generalDamage = attackDamage * auraMultiplier * barrierDamage;
@@ -678,11 +757,16 @@ function unitAttacks(
     if (role === 'mage') {
       const cells = getAttackCells(unit);
       const affected = state.enemies.filter(enemy => enemy.hp > 0 && cells.includes(enemy.cell));
+      const surge = isSpecialized(unit, 'mage-surge') ? 1 + 0.12 * Math.min(5, affected.length - 1) : 1;
       for (const enemy of affected) {
         const previousHp = enemy.hp;
         const singleElite = realm && branch === 1 && isElite(enemy) && affected.length === 1;
-        const damage = (28 * strengthened + (singleElite ? 10 : 0)) * scale * generalDamage;
+        const damage = (28 * strengthened + (singleElite ? 10 : 0)) * scale * generalDamage * surge;
         enemyDamage(state, enemy, damage * frostDamage(enemy), variant ? 'piercingMagic' : 'magic', unit);
+        if (enemy === target && enemy.hp > 0 && isSpecialized(unit, 'mage-embers')) {
+          const dealt = previousHp - enemy.hp;
+          enemy.embers = { nextTick: state.tick + 5, pulses: 4, damage: dealt / 8 };
+        }
         onHit(enemy, damage);
         enemyEffect(state, 'attack', from, enemy, previousHp, role);
       }
@@ -693,19 +777,21 @@ function unitAttacks(
       log(state, unit.disciple.name + '连击破盾');
     }
     const baseDamage = role === 'sword' ? 22 : role === 'body' && variant ? 10 : 14;
+    const duel = isSpecialized(unit, 'sword-duel') && isElite(target) ? 1 + 0.12 * Math.min(5, unit.combo) : 1;
+    const school = isSpecialized(unit, 'sword-pierce') ? 'piercingPhysical' : 'physical';
     const damage = baseDamage * scale * strengthened * generalDamage;
     const previousHp = target.hp;
     const targetFrostDamage = frostDamage(target);
-    enemyDamage(state, target, damage * targetFrostDamage, 'physical', unit);
+    enemyDamage(state, target, damage * targetFrostDamage * duel, school, unit);
     if (role === 'sword' && variant && unit.combo % 3 === 0) {
       enemyDamage(state, target, 12 * generalDamage * targetFrostDamage, 'piercingMagic', unit);
     }
-    onHit(target, damage);
+    onHit(target, damage * duel);
     enemyEffect(state, 'attack', from, target, previousHp, role);
     const cleave = secondary ? getCleaveMultiplier(state, unit.disciple.id) : 0;
     if (secondary && cleave) {
       const previousHp = secondary.hp;
-      enemyDamage(state, secondary, damage * cleave * frostDamage(secondary), 'physical', unit);
+      enemyDamage(state, secondary, damage * cleave * frostDamage(secondary), school, unit);
       onHit(secondary, damage * cleave);
       enemyEffect(state, 'attack', from, secondary, previousHp, role);
     }
@@ -772,6 +858,11 @@ function enemyAttacks(state: MutableBattleState, blockers: ReturnType<typeof mov
     strikes.set(target, (strikes.get(target) ?? 0) + ENEMY_STATS[enemy.kind].hit * damageScale * (sturdy ? 0.7 : 1));
     emitEffect(state, { kind: 'enemy-attack', from: enemyPoint(enemy), to: padPoint(target.padId) });
     enemy.cooldown = ENEMY_STATS[enemy.kind].interval;
+    if (isSpecialized(target, 'body-counter')) {
+      const previousHp = enemy.hp;
+      enemyDamage(state, enemy, 24, 'physical', target);
+      enemyEffect(state, 'attack', padPoint(target.padId), enemy, previousHp, 'body');
+    }
   }
   return strikes;
 }
@@ -801,6 +892,15 @@ function tickBattle(state: MutableBattleState) {
     if (unit.rescueTicks) unit.rescueTicks--;
     unit.barrierTicks = Math.max(0, unit.barrierTicks - 1);
     if (!unit.barrierTicks) unit.barrier = 0;
+    if (isSpecialized(unit, 'alchemist-renewal') && state.tick % 50 === 0) {
+      const target = adjacentUnits(state, unit).filter(ally => ally.hp < ally.maxHp)
+        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (target) {
+        const healing = Math.min(target.maxHp * 0.12, target.maxHp - target.hp);
+        target.hp += healing;
+        emitEffect(state, { kind: 'rescue', role: 'alchemist', from: padPoint(unit.padId), to: padPoint(target.padId), healing });
+      }
+    }
     if (paths.barrierCycle && state.tick % PATH_BARRIER_TICKS === 0) {
       unit.barrier = Math.max(unit.barrier, PATH_BARRIER);
       unit.barrierTicks = Math.max(unit.barrierTicks, PATH_BARRIER_TICKS);
@@ -815,11 +915,21 @@ function tickBattle(state: MutableBattleState) {
       enemyEffect(state, 'burn', enemyPoint(enemy), enemy, previousHp);
     }
   }
+  for (const enemy of state.enemies) {
+    if (enemy.hp <= 0 || !enemy.embers || state.tick < enemy.embers.nextTick) continue;
+    const { damage, pulses } = enemy.embers;
+    if (pulses > 1) enemy.embers = { nextTick: state.tick + 5, pulses: pulses - 1, damage };
+    else delete enemy.embers;
+    const previousHp = enemy.hp;
+    enemyDamage(state, enemy, damage, 'piercingMagic', undefined, true);
+    enemyEffect(state, 'burn', enemyPoint(enemy), enemy, previousHp);
+  }
   const blockers = moveEnemies(state, paths.frostMovement);
   if (!state.gate) {
     finishTick(state);
     return;
   }
+  activateRoadTraps(state);
   const units = activeUnits(state);
   for (const unit of units) unitSkill(state, unit);
   const strikes = enemyAttacks(state, blockers);

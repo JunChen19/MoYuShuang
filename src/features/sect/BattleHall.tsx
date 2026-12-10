@@ -13,6 +13,7 @@ import { BOSS_ENCOUNTERS } from './combat'
 import { getStage } from './campaign'
 import { AugmentDraft } from './AugmentDraft'
 import { Battlefield, SupportLegend } from './Battlefield'
+import { StoneWorkshop } from './StoneWorkshop'
 import { DisciplePortrait, VARIANT_EFFECTS } from './SectHall'
 
 const legacyEffects = {
@@ -298,6 +299,9 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
       <p className="sect-counter">应对 · {BOSS_ENCOUNTERS[preview.bossVariant].counter}</p>
     </section>}
     <AugmentDraft state={battle} onChoose={offer => onChange(state => chooseAugment(state, offer))} />
+    <div onFocusCapture={() => { setAutomatic(false); setAutomaticAugment(false) }}>
+      <StoneWorkshop battle={battle} onChange={onChange} selectedId={selectedId} />
+    </div>
     <div className="sect-battle-grid">
       <section className="sect-panel sect-battlefield" aria-label="山门战场">
         {preparing && preview && <p className="sect-intel-mobile">
