@@ -33,6 +33,8 @@ type Unit = BattleState['units'][number]
 type Formation = Parameters<typeof applyFormation>[1][number][]
 type Skill = Spell | 'legacy'
 
+const AUTOMATIC_DELAY_SECONDS = 3
+
 const upgradeNames = {
   damage: '攻击力',
   speed: '攻速',
@@ -54,11 +56,16 @@ export function BattleHall({ battle, onChange }: { battle: BattleState; onChange
   const [expanded, setExpanded] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [automatic, setAutomatic] = useState(false)
+  const [automaticAugment, setAutomaticAugment] = useState(false)
   const [coverage, setCoverage] = useState(true)
   const stageRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const stop = () => { if (document.hidden) setAutomatic(false) }
+    const stop = () => {
+      if (!document.hidden) return
+      setAutomatic(false)
+      setAutomaticAugment(false)
+    }
     document.addEventListener('visibilitychange', stop)
     return () => document.removeEventListener('visibilitychange', stop)
   }, [])
@@ -91,11 +98,12 @@ export function BattleHall({ battle, onChange }: { battle: BattleState; onChange
   return <div ref={stageRef} className="sect-battle-stage" data-expanded={expanded} role={expanded ? 'dialog' : undefined}
     aria-label={expanded ? '放大的' + getStage(battle.stageId).name + '战场' : undefined} aria-modal={expanded || undefined} onKeyDown={handleKeyDown}>
     <BattleWave key={battle.wave + '-' + battle.phase} battle={battle} onChange={onChange}
-      automatic={automatic} setAutomatic={setAutomatic} coverage={coverage} setCoverage={setCoverage} selectedId={selectedId} onSelect={setSelectedId} expanded={expanded} onZoom={() => setExpanded(value => !value)} />
+      automatic={automatic} setAutomatic={setAutomatic} automaticAugment={automaticAugment} setAutomaticAugment={setAutomaticAugment}
+      coverage={coverage} setCoverage={setCoverage} selectedId={selectedId} onSelect={setSelectedId} expanded={expanded} onZoom={() => setExpanded(value => !value)} />
   </div>
 }
 
-function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, coverage, setCoverage, automatic, setAutomatic }: {
+function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, coverage, setCoverage, automatic, setAutomatic, automaticAugment, setAutomaticAugment }: {
   battle: BattleState
   onChange: BattleChange
   selectedId: string | null
@@ -103,11 +111,13 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
   expanded: boolean
   automatic: boolean
   setAutomatic: (enabled: boolean) => void
+  automaticAugment: boolean
+  setAutomaticAugment: (enabled: boolean) => void
   coverage: boolean
   setCoverage: (show: boolean) => void
   onZoom: () => void
 }) {
-  const [countdown, setCountdown] = useState(5)
+  const [countdown, setCountdown] = useState(AUTOMATIC_DELAY_SECONDS)
   const [retreating, setRetreating] = useState(false)
   const [unitId, setUnitId] = useState<string | null>(null)
   const [rangePreview, setRangePreview] = useState(false)
@@ -192,22 +202,33 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
 
   const pressure = battle.stageId === 'endless' ? getEndlessEnemyScale(battle.wave) : null
   const waitingForChoice = getAugmentOffers(battle).length > 0
-  const automaticReady = automatic && preparing && battle.wave > 1 && !waitingForChoice && !battle.paused &&
-    !retreating && unitId === null && pad === null
+  const { seed, stageId, wave, stones, units } = battle
+  const ready = preparing && !battle.paused && !retreating && unitId === null && pad === null
+  const automaticAction = ready && waitingForChoice && automaticAugment ? 'augment'
+    : ready && !waitingForChoice && automatic && wave > 1 ? 'wave' : null
   useEffect(() => {
-    setCountdown(5)
-    if (!automaticReady) return
+    setCountdown(AUTOMATIC_DELAY_SECONDS)
+    if (!automaticAction || document.hidden) return
     const started = Date.now()
     const timer = window.setInterval(() => {
-      const remaining = Math.max(0, 5 - Math.floor((Date.now() - started) / 1000))
-      setCountdown(remaining)
-      if (!remaining && !document.hidden) {
-        window.clearInterval(timer)
-        onChange(startWave)
+      const remaining = Math.max(0, AUTOMATIC_DELAY_SECONDS - Math.floor((Date.now() - started) / 1000))
+      if (remaining) {
+        setCountdown(remaining)
+        return
       }
+      window.clearInterval(timer)
+      if (document.hidden) return
+      onChange(current => {
+        if (current.phase !== 'prepare' || current.paused || current.wave !== wave ||
+          current.seed !== seed || current.stageId !== stageId || current.stones !== stones || current.units !== units) return current
+        const offers = getAugmentOffers(current)
+        if (automaticAction === 'wave') return offers.length ? current : startWave(current)
+        if (!offers.length) return current
+        return chooseAugment(current, offers[Math.floor(Math.random() * offers.length)])
+      })
     }, 250)
     return () => window.clearInterval(timer)
-  }, [automaticReady, battle.wave, battle.stones, onChange])
+  }, [automaticAction, seed, stageId, wave, stones, units, onChange])
 
   return <div className="sect-battle">
     <header className="sect-wave-strip" aria-label="守山进度">
@@ -248,7 +269,11 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
     {pressure && <p className="sect-pressure">本层敌情 · 气血 ×{pressure.health.toFixed(1)} · 伤害 ×{pressure.damage.toFixed(1)} · 移速 ×{pressure.speed.toFixed(2)} · 每五层首领压阵</p>}
     <div className="sect-auto-bar">
       <label className="sect-check"><input type="checkbox" checked={automatic} onChange={event => setAutomatic(event.target.checked)} />自动开波</label>
-      <small role="status">{automatic ? waitingForChoice ? '请先选择增幅' : automaticReady ? countdown + ' 秒后开战，选弟子或台位可暂缓' : '备战操作完成后倒计时，首波手动开始' : '每波手动开始'}</small>
+      <label className="sect-check"><input type="checkbox" checked={automaticAugment} onChange={event => setAutomaticAugment(event.target.checked)} />自动随机选择增幅</label>
+      <small role="status">{automaticAction === 'augment' ? countdown + ' 秒后随机选择增幅'
+        : automaticAction === 'wave' ? countdown + ' 秒后开战，选弟子或台位可暂缓'
+          : waitingForChoice ? automaticAugment ? '自动随机选择增幅已暂缓' : '请先选择增幅'
+            : automatic ? '备战操作完成后倒计时，首波手动开始' : '每波手动开始'}</small>
       {battle.stageId === 'endless' && <button type="button" className="sect-button" onClick={() => { setAutomatic(false); setRetreating(true); onChange(state => setPaused(state, true)) }}>撤回宗门</button>}
       {retreating && <div className="sect-inline" role="group" aria-label="确认撤退">
         <span>按已守住的 {battle.completedWaves} 层结算？</span>
