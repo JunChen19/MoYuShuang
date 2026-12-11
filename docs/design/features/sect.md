@@ -182,3 +182,11 @@
 > Use case: stylized-concept. Create one production game sprite atlas on a genuinely transparent background, FOUR separate hand-painted xianxia spell sprites in a strict equally spaced 2 by 2 square grid. Each sprite centered in its own quadrant with generous transparent gutter on every side, absolutely no overlap. Top left: a long SILVER AND CYAN FLYING JIAN blade, perfectly horizontal with point facing RIGHT, gold hilt at left, spectral brushstroke wake to left. Top right: an AMBER FIRE COMET with a bright dense gold-white ball at the RIGHT and beautiful orange coiling dragon-flame wake trailing LEFT. Bottom left: an IMPACT BURST of bronze/gold splintered rock, ground dust and broken sandstone shards bursting radially from a low center, isometric view. Bottom right: a single graceful jade green and pale gold LOTUS in bloom made of flowing qi, with large distinct curving petals and a few small glowing motes. High-end painted Chinese fantasy game VFX, very clear readable silhouettes, bright cores, layered highlights, dimensional, elegant, rich painterly material especially at small sizes. No background scenery, no frames, no tile boundaries, no text, no letters, no drop shadows on backplate. All translucent glow fades completely to transparency at edges.
 
 </details>
+
+## 宗门试炼 · 北盾南潮
+
+开宗后全员进入备选席，最多三人同时驻守。固定的一波来敌持续约一分钟，北路分次投入三名举盾精英，南路分四批投入十三名游寇。两路在归山道合流，中路没有来敌。玩家可用既有宗主术辅助破盾或拦截聚团的敌人。
+
+部署、转台、下阵和满编替换免费。重试使用固定敌情，在新对局中重建上一场的阵位，倒地弟子也回到开战位置。选择重试的玩家保留倍速并回到备战。回宗养成后再进试炼时，使用当前弟子和装备。试炼不产出局内灵石，结算只保留最近一份试炼成绩，按敌人最初来路统计漏敌数和实际耐久损失，并列出上一次的两项数据。
+
+首通条件为守完整波且北、南均零漏敌。首次达成并回宗或重试时，宗门永久解锁破阵式。每位弟子可独立装备，普通出征沿用所选招式。破阵式优先瞄准仍有盾的敌人，忽略其护盾减伤的 65%，降低对无盾目标的普攻伤害 15%。法修范围攻击按每个命中对象是否有盾分别计算，治疗、控场等职业技能沿用原有效果。

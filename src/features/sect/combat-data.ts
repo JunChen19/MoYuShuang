@@ -1,3 +1,4 @@
+import { makeTwinTrialWave, TRIAL_STAGE_ID } from './twin-trial.ts';
 import { ENDLESS_STAGE_ID, getStage, type StageId } from './campaign.ts';
 import { ENCOUNTER_VERSION, MAX_ENDLESS_WAVE_ENEMIES, makeEndlessEncounter, type BossVariant } from './encounters.ts';
 
@@ -333,6 +334,7 @@ export function makeCampaignWave(
       : makeEndlessWave(seed, wave);
   }
   if (wave > getStage(stageId).waveCount) return null;
+  if (stageId === TRIAL_STAGE_ID) return makeTwinTrialWave();
   if (stageId === 'mountain') {
     const preview = makeWave(seed, wave);
     return preview && { ...preview, supply: { ...(mountainSupplies[wave - 1] ?? supply(0, 0, 0)) } };

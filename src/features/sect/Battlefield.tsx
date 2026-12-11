@@ -7,6 +7,7 @@ import { BOSS_ENCOUNTERS, getPreview, getSkillCells } from './combat'
 import { ARRAY_DAMAGE_BONUS, getArrayAuras, HASTE_INTERVAL_FACTOR, MARK_DAMAGE_BONUS } from './support'
 import { isFrosted } from './synergy'
 import { BattleEffectDefs, BattleFlare, BattleGround, getEffectDetails } from './BattleEffects'
+import { TRIAL_STAGE_ID } from './twin-trial'
 import './battlefield.css'
 
 type Props = {
@@ -308,6 +309,7 @@ function SupportLink({ from, to, kind }: { from: Point; to: Point; kind: 'array'
 }
 
 export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selectedCell, highlightedCells = [], previewCells = [], targetMode, showSupportCoverage = true }: Props) {
+  const trial = state.stageId === TRIAL_STAGE_ID
   const hints = state.phase === 'prepare' && state.wave <= 2 ? getPreview(state)?.hintPads ?? [] : []
   const units = new Map<number, BattleUnit>()
   for (const unit of state.units) {
@@ -370,7 +372,7 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
   })
 
   return <figure className="sect-map" data-paused={state.paused} data-speed={state.speed ?? 1} style={{ backgroundImage: `url("${art + mapArt}")` }}>
-    <svg viewBox="0 0 720 410" role="group" aria-label={`战场，北中南三路在${trunkName}汇合`}>
+    <svg viewBox="0 0 720 410" role="group" aria-label={trial ? '双路试炼战场，北路盾阵和南路群袭在归山道汇合，中路无来敌' : `战场，北中南三路在${trunkName}汇合`}>
       <defs>
         <BattleEffectDefs />
         <pattern id="sect-stone-texture" patternUnits="userSpaceOnUse" width="88" height="88">
@@ -383,15 +385,16 @@ export function Battlefield({ state, onPad, onCell, onUnit, selectedPad, selecte
         </pattern>
       </defs>
       <g aria-hidden="true" className="sect-stone-roads">
-        {streetShapes.map(shape => <g key={shape}>
+        {streetShapes.map((shape, index) => <g key={shape} opacity={trial && index === 1 ? .38 : undefined}>
           <path className="sect-road-edge" d={shape} />
           <path className="sect-road-texture" d={shape} />
           <path className="sect-road-breaks" d={shape} />
         </g>)}
       </g>
-      {routes.map(([id], i) => <g className="sect-map-entry" key={id} transform={`translate(30,${project(CELLS[id]).y})`} aria-hidden="true">
-        <path d="M-23 -10 H18 L24 0 18 10 H-23 L-27 0Z" />
-        <text className="sect-map-seal" y="4">{lanes[i]}</text>
+      {routes.map(([id], i) => <g className="sect-map-entry" data-trial-lane={trial ? CELLS[id].lane : undefined} key={id} transform={`translate(30,${project(CELLS[id]).y})`} aria-hidden="true">
+        <path d={trial ? 'M-25 -20 H18 L27 0 18 20 H-25 L-28 0Z' : 'M-23 -10 H18 L24 0 18 10 H-23 L-27 0Z'} />
+        <text className="sect-map-seal" y={trial ? -3 : 4}>{lanes[i]}</text>
+        {trial && <text className="sect-trial-road-label" y="13">{['盾阵', '无兵', '群袭'][i]}</text>}
       </g>)}
       <text x="510" y="244" className="sect-map-label sect-trunk-label" aria-hidden="true">{trunkName}</text>
       <ShrineGate />

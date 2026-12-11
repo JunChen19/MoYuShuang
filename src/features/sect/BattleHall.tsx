@@ -17,6 +17,8 @@ import { EncounterReadout } from './EncounterReadout'
 import { StoneWorkshop } from './StoneWorkshop'
 import { DisciplePortrait } from './DisciplePortrait'
 import { VARIANT_EFFECTS } from './SectHall'
+import { TRIAL_DEPLOY_LIMIT, TRIAL_STAGE_ID } from './twin-trial'
+import { TwinTrialControls, TwinTrialScores } from './TwinTrial'
 
 const legacyEffects = {
   sword: '破除一敌护盾并造成 150 点伤害',
@@ -57,7 +59,13 @@ function unitLocation(unit: Unit) {
   return unit.hp <= 0 ? '已倒地' : unit.padId === null ? '待上阵' : '第 ' + (unit.padId + 1) + ' 台'
 }
 
-export function BattleHall({ battle, onChange }: { battle: BattleState; onChange: BattleChange }) {
+export function BattleHall({ battle, onChange, busy, onRetryTrial, onExitTrial }: {
+  battle: BattleState
+  onChange: BattleChange
+  busy?: boolean
+  onRetryTrial?: () => void
+  onExitTrial?: () => void
+}) {
   const [expanded, setExpanded] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [automatic, setAutomatic] = useState(false)
@@ -106,12 +114,12 @@ export function BattleHall({ battle, onChange }: { battle: BattleState; onChange
   return <div ref={stageRef} className="sect-battle-stage" data-expanded={expanded} role={expanded ? 'dialog' : undefined}
     aria-label={expanded ? '放大的' + getStage(battle.stageId).name + '战场' : undefined} aria-modal={expanded || undefined} onKeyDown={handleKeyDown}>
     <BattleWave key={battle.wave + '-' + battle.phase} battle={battle} onChange={onChange}
-      augmentStrategy={augmentStrategy} setAugmentStrategy={setAugmentStrategy} automatic={automatic} setAutomatic={setAutomatic} automaticAugment={automaticAugment} setAutomaticAugment={setAutomaticAugment}
+      busy={busy} onRetryTrial={onRetryTrial} onExitTrial={onExitTrial} augmentStrategy={augmentStrategy} setAugmentStrategy={setAugmentStrategy} automatic={automatic} setAutomatic={setAutomatic} automaticAugment={automaticAugment} setAutomaticAugment={setAutomaticAugment}
       coverage={coverage} setCoverage={setCoverage} selectedId={selectedId} onSelect={setSelectedId} expanded={expanded} onZoom={() => setExpanded(value => !value)} />
   </div>
 }
 
-function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, coverage, setCoverage, automatic, setAutomatic, automaticAugment, setAutomaticAugment, augmentStrategy, setAugmentStrategy }: {
+function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, coverage, setCoverage, automatic, setAutomatic, automaticAugment, setAutomaticAugment, augmentStrategy, setAugmentStrategy, busy, onRetryTrial, onExitTrial }: {
   battle: BattleState
   onChange: BattleChange
   selectedId: string | null
@@ -126,6 +134,9 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
   coverage: boolean
   setCoverage: (show: boolean) => void
   onZoom: () => void
+  busy?: boolean
+  onRetryTrial?: () => void
+  onExitTrial?: () => void
 }) {
   const [countdown, setCountdown] = useState(AUTOMATIC_DELAY_SECONDS)
   const [retreating, setRetreating] = useState(false)
@@ -136,20 +147,27 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
   const [target, setTarget] = useState<string | number | null>(null)
   const stage = getStage(battle.stageId)
   const preparing = battle.phase === 'prepare'
+  const trial = battle.stageId === TRIAL_STAGE_ID
+  const deployed = battle.units.filter(candidate => candidate.padId !== null && candidate.hp > 0).length
   const unit = battle.units.find(candidate => candidate.disciple.id === unitId)
   const padUnit = pad === null ? undefined : battle.units.find(candidate => candidate.padId === pad && candidate.hp > 0)
   const selected = battle.units.find(candidate => candidate.disciple.id === selectedId && candidate.hp > 0)
   const targetUnit = battle.units.find(candidate => candidate.disciple.id === target && candidate.hp > 0)
   const settingsUnit = unit ?? selected
-  const upgradeUnit = selected && selected.padId !== null ? selected : undefined
+  const upgradeUnit = !trial && selected && selected.padId !== null ? selected : undefined
   const unitSkill = skill === 'guard' || skill === 'legacy'
   const isCellSkill = skill === 'sword' || skill === 'mountain'
   const changes: Formation = []
   if (unit && unit.hp > 0 && pad !== null && unit.padId !== pad) {
-    if (padUnit && unit.padId !== null) changes.push({ discipleId: padUnit.disciple.id, padId: unit.padId })
-    if (!padUnit || unit.padId !== null) changes.push({ discipleId: unit.disciple.id, padId: pad })
+    if (padUnit && (trial || unit.padId !== null)) changes.push({ discipleId: padUnit.disciple.id, padId: unit.padId })
+    if (!padUnit || trial || unit.padId !== null) changes.push({ discipleId: unit.disciple.id, padId: pad })
   }
   const cost = changes.length ? getFormationCost(battle, changes) : null
+  const removeUnit = unit?.padId != null && unit.hp > 0 ? unit : !unit ? padUnit : undefined
+  const removal = trial && removeUnit ? [{ discipleId: removeUnit.disciple.id, padId: null }] : []
+  const formationLabel = changes.length === 2
+    ? unit?.padId === null ? '替换' + padUnit?.disciple.name : '对调两人'
+    : unit?.padId === null ? '首次部署' : '转台'
 
   function cancelSkill() { setSkill(null); setTarget(null) }
 
@@ -252,10 +270,10 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
       </div>
       <div className="sect-meters sect-battle-meters" role="group" aria-label="山门资源">
         <span className="sect-gate-meter"><Shield size={15} aria-hidden="true" /> 耐久 <b>{battle.gate}/{getGateMax(battle)}</b></span>
-        <span><Coins size={15} aria-hidden="true" /> 灵石 <b>{battle.stones}</b></span>
-        <span className="sect-kill-meter" aria-label={`累计击杀 ${kills}，距离下 1 灵石 ${KILLS_PER_STONE - kills % KILLS_PER_STONE} 击杀`}>
+        {!trial && <span><Coins size={15} aria-hidden="true" /> 灵石 <b>{battle.stones}</b></span>}
+        <span className="sect-kill-meter" aria-label={trial ? undefined : `累计击杀 ${kills}，距离下 1 灵石 ${KILLS_PER_STONE - kills % KILLS_PER_STONE} 击杀`}>
           击杀 <b>{kills}</b>
-          <small aria-hidden="true">{kills % KILLS_PER_STONE}/{KILLS_PER_STONE} → +1 灵石</small>
+          {!trial && <small aria-hidden="true">{kills % KILLS_PER_STONE}/{KILLS_PER_STONE} → +1 灵石</small>}
         </span>
         <span><Flame size={15} aria-hidden="true" /> 真元 <b>{battle.qi}/4</b></span>
       </div>
@@ -265,7 +283,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
           onClick={() => onChange(state => (state.speed ?? 1) === speed ? state : { ...state, speed })}>{speed}×</button>)}
       </div>
       {preparing
-        ? <button type="button" className="sect-button sect-button-main sect-wave-control" onClick={() => onChange(startWave)} disabled={opening || getAugmentOffers(battle).length > 0 || (changes.length > 0 && cost !== null)}>
+        ? <button type="button" className="sect-button sect-button-main sect-wave-control" onClick={() => onChange(startWave)} disabled={busy || opening || (trial && deployed === 0) || getAugmentOffers(battle).length > 0 || (changes.length > 0 && cost !== null)}>
             <Play size={16} aria-hidden="true" /> 开始第 {battle.wave} 波
           </button>
         : <button type="button" className="sect-button sect-wave-control" onClick={() => onChange(state => setPaused(state, !state.paused))}>
@@ -277,8 +295,15 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
         {expanded ? '退出放大' : '放大战场'}
       </button>
     </header>
+    {trial && <section className="sect-panel sect-twin-summary" aria-label="试炼目标">
+      <div><h2>{preparing ? '试炼备战' : '无漏试炼'}</h2>
+        <p>{preparing ? '北路破盾、南路清群。全宗任选三人，部署和换位免费。' : '歼灭北、南两路敌人，保持零漏防。'}</p>
+      </div>
+      <TwinTrialControls busy={busy} onRetryTrial={onRetryTrial} onExitTrial={onExitTrial} />
+      {!preparing && <TwinTrialScores report={battle} />}
+    </section>}
     {waitingForChoice && <AugmentDraft state={battle} onChoose={offer => onChange(state => chooseAugment(state, offer))} />}
-    <div className="sect-battle-tools">
+    {!trial && <div className="sect-battle-tools">
       <div onFocusCapture={() => { setAutomatic(false); setAutomaticAugment(false) }}>
         <StoneWorkshop battle={battle} onChange={onChange} selectedId={selectedId} />
       </div>
@@ -307,7 +332,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
         </div>
         {pressure && <p className="sect-pressure">本层敌情 · 气血 ×{pressure.health.toFixed(1)} · 伤害 ×{pressure.damage.toFixed(1)} · 移速 ×{pressure.speed.toFixed(2)}</p>}
       </details>
-    </div>
+    </div>}
     <div className="sect-battle-grid">
       <section className="sect-panel sect-battlefield" aria-label="山门战场">
         {preview && <EncounterReadout battle={battle} preview={preview} />}
@@ -332,18 +357,36 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
               : '进入备战 +' + WAVE_STONE_REWARD + ' 灵石'}</p>}
             <p>{changes.length > 0
               ? cost !== null
-                ? (changes.length === 2 ? '对调两人' : unit?.padId === null ? '首次部署' : '转台') + ' · ' + cost + ' 灵石'
-                : '灵石不足，或已达本波转台上限。'
-              : padUnit && unit && unit.padId === null ? '这座石台已有人，请选空台。'
+                ? formationLabel + (trial ? ' · 免费' : ' · ' + cost + ' 灵石')
+                : trial ? '三席已满。选择有人的石台替换，或先让一名弟子下阵。' : '灵石不足，或已达本波转台上限。'
+              : !trial && padUnit && unit?.padId === null ? '这座石台已有人，请选空台。'
                 : padUnit ? padUnit.disciple.name + ' 驻守'
-                  : unit?.padId !== null && unit?.padId === pad ? '弟子已驻守此台。' : '选弟子和石台，确认后即可开战。'}</p>
+                  : '选弟子和石台，确认后即可开战。'}</p>
           </div>
-          {suggestedCost !== null && pad === null && unitId === null && <button className="sect-button" type="button" onClick={() => {
+          {trial && unit && <label className="sect-select sect-twin-pad">目标石台
+            <select value={pad ?? ''} onChange={event => {
+              if (event.target.value === '') setPad(null)
+              else choosePad(Number(event.target.value))
+            }}>
+              <option value="">选择石台</option>
+              {PADS.map(place => {
+                const occupant = battle.units.find(candidate => candidate.padId === place.id && candidate.hp > 0)
+                return <option key={place.id} value={place.id}>第 {place.id + 1} 台{occupant ? ' · ' + occupant.disciple.name : ' · 空台'}</option>
+              })}
+            </select>
+          </label>}
+          {suggestedCost !== null && pad === null && unitId === null && <button className="sect-button" type="button" disabled={busy} onClick={() => {
             onChange(state => applyFormation(state, suggested))
-          }}>按敌情布阵 · {suggestedCost} 灵石</button>}
+          }}>按敌情布阵 · {trial ? '免费' : suggestedCost + ' 灵石'}</button>}
           {(pad !== null || unitId !== null) && <div className="sect-inline">
             <button type="button" className="sect-button" onClick={() => { setPad(null); setUnitId(null); selectUnit(null) }}><X size={15} aria-hidden="true" /> 清除</button>
-            {changes.length > 0 && <button type="button" className="sect-button sect-button-main" disabled={cost === null} onClick={() => {
+            {removal.length > 0 && getFormationCost(battle, removal) !== null && <button type="button" className="sect-button" disabled={busy} onClick={() => {
+              onChange(state => applyFormation(state, removal))
+              setPad(null)
+              setUnitId(null)
+              selectUnit(null)
+            }}>让{removeUnit?.disciple.name}下阵</button>}
+            {changes.length > 0 && <button type="button" className="sect-button sect-button-main" disabled={busy || cost === null} onClick={() => {
               onChange(state => applyFormation(state, changes))
               setPad(null)
               setUnitId(null)
@@ -397,14 +440,16 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
       </section>
       <aside className="sect-battle-side">
         <section className="sect-panel sect-deploy">
-          <div className="sect-section-title"><h2>守阵弟子</h2>{!skill && !upgradeUnit && <small>选中上阵弟子可花灵石强化</small>}</div>
+          <div className="sect-section-title"><h2>{trial && preparing ? '全宗备战' : '守阵弟子'}</h2>
+            {trial && preparing ? <small aria-live="polite">已上阵 {deployed}/{TRIAL_DEPLOY_LIMIT}</small> : !trial && !skill && !upgradeUnit && <small>选中上阵弟子可花灵石强化</small>}
+          </div>
           <div className="sect-units">
             {battle.units.map(candidate => <button key={candidate.disciple.id} className="sect-unit" data-fallen={candidate.hp <= 0} type="button"
               aria-pressed={(skill ? targetUnit?.disciple.id : selected?.disciple.id) === candidate.disciple.id}
               disabled={candidate.hp <= 0 || isCellSkill || (!preparing && candidate.padId === null)}
               onClick={() => chooseUnit(candidate.disciple.id)}>
               <DisciplePortrait role={candidate.disciple.role} />
-              <span><strong>{candidate.disciple.name}</strong><small>{ROLE_INFO[candidate.disciple.role].name} · {REALM_NAMES[candidate.disciple.realm]}</small></span>
+              <span><strong>{candidate.disciple.name}</strong><small>{ROLE_INFO[candidate.disciple.role].name} · {REALM_NAMES[candidate.disciple.realm]}{candidate.disciple.technique === 'sunder' && ' · 破阵式'}</small></span>
               <span className="sect-unit-location">{unitLocation(candidate)}
                 {candidate.padId !== null && <progress aria-label={candidate.disciple.name + ' 气血'} max={candidate.maxHp} value={Math.max(0, candidate.hp)} />}
               </span>
@@ -415,8 +460,8 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
           {preparing && settingsUnit && <UnitSettings unit={settingsUnit} staged={Boolean(battle.stageId)} wave={battle.wave} onChange={onChange} />}
         </section>
         <section className="sect-panel sect-intel">
-          {preview && <WaveIntel title="本波敌情" preview={preview} />}
-          {next && <WaveIntel title="下一波预警" preview={next} quiet />}
+          {preview && <WaveIntel title="本波敌情" preview={preview} trial={trial} />}
+          {next && <WaveIntel title="下一波预警" preview={next} quiet trial={trial} />}
         </section>
       </aside>
     </div>
@@ -428,7 +473,7 @@ function waveSize(preview: WavePreview) {
   return preview.groups.reduce((sum, group) => sum + group.count, 0)
 }
 
-function WaveIntel({ title, preview, quiet }: { title: string; preview: WavePreview; quiet?: boolean }) {
+function WaveIntel({ title, preview, quiet, trial }: { title: string; preview: WavePreview; quiet?: boolean; trial?: boolean }) {
   const rows = <ul>{preview.groups.map((group, index) => <li key={index}>
       <img src={import.meta.env.BASE_URL + 'sect/art/' + group.kind + '.webp'} alt="" />
       <strong>{LANE_NAMES[group.lane]}</strong><span>{group.bossVariant ? BOSS_ENCOUNTERS[group.bossVariant].name : ENEMY_NAMES[group.kind]} × {group.count}{group.escort && ' · 护卫'}
@@ -442,7 +487,7 @@ function WaveIntel({ title, preview, quiet }: { title: string; preview: WavePrev
     {preview.counter && <p className="sect-counter">应对 · {preview.counter}</p>}
     {preview.supply && <p className="sect-supply">{preview.supply.stones
       ? '守成补给 · 灵石 +' + preview.supply.stones + ' · 真元 +' + preview.supply.mana + ' · 驻阵回血 ' + preview.supply.healPercent + '%'
-      : '决胜波 · 守住后结算历练材料'}</p>}
+      : trial ? '决胜波 · 零漏防通过试炼' : '决胜波 · 守住后结算历练材料'}</p>}
     {preview.wave < 3 ? rows : <details className="sect-wave-schedule" key={preview.wave}>
       <summary>出兵明细 · 共 {waveSize(preview)} 敌</summary>{rows}
     </details>}

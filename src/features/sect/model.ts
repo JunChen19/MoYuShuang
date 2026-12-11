@@ -1,9 +1,12 @@
 import { getCampaignMaterials, getStage, isStageId } from './campaign.ts'
 import { battleArtifactDrop, changeProgression, isOwnedArtifact, isProgression, MAX_BUILDING_LEVEL, openingProgression } from './progression.ts'
 import type { ArtifactStats, OwnedArtifact, Progression, ProgressionAction } from './progression.ts'
+import { resetTwinTrial, type BattleState } from './combat.ts'
+import { isTwinTrialClear, TRIAL_SEED, TRIAL_STAGE_ID } from './twin-trial.ts'
 
 export type Role = 'sword' | 'mage' | 'body' | 'array' | 'talisman' | 'alchemist'
 export type Branch = 0 | 1
+export type Technique = 'sunder'
 
 export interface Disciple {
   id: string
@@ -12,6 +15,7 @@ export interface Disciple {
   realm: number
   branch: Branch
   variant?: Branch
+  technique?: Technique
   artifact?: ArtifactStats
 }
 
@@ -56,6 +60,7 @@ export interface BattleResult<T> {
   materials: number
   report: T
   artifactDrop?: OwnedArtifact
+  unlockedTechnique?: Technique
   returned?: true
 }
 
@@ -67,6 +72,9 @@ export interface SectSave<T> extends Progression {
   battle: SavedBattle<T> | null
   lastResult: BattleResult<T> | null
   settledBattleIds: readonly string[]
+  sunderUnlocked?: true
+  lastTrialResult?: BattleResult<T>
+  trialBattleIds?: readonly string[]
 }
 
 export type SectAction<T> =
@@ -75,6 +83,9 @@ export type SectAction<T> =
   | { type: 'expand' }
   | { type: 'breakthrough'; discipleId: string; branch?: Branch }
   | { type: 'configure'; discipleId: string; variant: Branch }
+  | { type: 'configureTechnique'; discipleId: string; technique?: Technique }
+  | { type: 'retryTrial'; battleId: string; nextBattleId: string }
+  | { type: 'exitTrial'; battleId: string }
   | { type: 'begin'; battle: SavedBattle<T> }
   | { type: 'snapshot'; battleId: string; snapshot: T }
   | { type: 'settle'; battleId: string; won: boolean; completedWaves: number; report?: T }
@@ -130,28 +141,47 @@ function isDisciple(value: unknown): value is Disciple {
   return isId(value.id) && isId(value.name) && ROLES.includes(value.role as Role)
     && isInteger(value.realm, 0, REALM_NAMES.length - 1) && isBranch(value.branch)
     && value.artifact === undefined
+    && (value.technique === undefined || value.technique === 'sunder')
     && (value.variant === undefined || (value.realm >= 2 && isBranch(value.variant)))
 }
 
-function isBattle(value: unknown): boolean {
+function isTwinTrialSnapshot(value: unknown): value is BattleState {
+  return isRecord(value) && value.stageId === TRIAL_STAGE_ID && value.seed === TRIAL_SEED
+    && (value.phase === 'prepare' || value.phase === 'battle' || value.phase === 'won' || value.phase === 'lost')
+    && Array.isArray(value.leaks) && Array.isArray(value.units)
+    && value.units.every(unit => isRecord(unit) && isRecord(unit.disciple)
+      && isRecord(unit.config) && (unit.padId === null || isInteger(unit.padId, 0)))
+}
+
+function isBattle(value: unknown): value is SavedBattle<unknown> {
   return isRecord(value) && isId(value.id) && isInteger(value.seed, 0, 0xffffffff)
     && value.snapshot !== undefined && value.snapshot !== null
+    && (stageOf(value.snapshot) !== TRIAL_STAGE_ID
+      || (value.seed === TRIAL_SEED && isTwinTrialSnapshot(value.snapshot)))
 }
 
 function stageOf(report: unknown) {
   return isRecord(report) ? report.stageId : undefined
 }
 
-function gateMaximum(report: Record<string, unknown>): number | null {
-  if (report.gateMax === undefined) return 8
-  return isInteger(report.gateMax, 8, 8 + MAX_BUILDING_LEVEL) ? report.gateMax : null
+function gateMaximum(gateMax: unknown): number | null {
+  if (gateMax === undefined) return 8
+  return isInteger(gateMax, 8, 8 + MAX_BUILDING_LEVEL) ? gateMax : null
 }
 
 function isOutcome(won: unknown, completedWaves: unknown, report: unknown): completedWaves is number {
   const stageId = stageOf(report)
+  if (stageId === TRIAL_STAGE_ID) {
+    if (!isTwinTrialSnapshot(report) || report.completedWaves !== completedWaves) return false
+    const gateMax = gateMaximum(report.gateMax)
+    if (gateMax === null || won !== isTwinTrialClear(report)) return false
+    return report.phase === 'won'
+      ? completedWaves === 1 && isInteger(report.gate, 1, gateMax)
+      : report.phase === 'lost' && completedWaves === 0 && report.gate === 0
+  }
   if (stageId !== undefined) {
     if (!isStageId(stageId) || !isRecord(report) || report.completedWaves !== completedWaves) return false
-    const gateMax = gateMaximum(report)
+    const gateMax = gateMaximum(report.gateMax)
     if (gateMax === null) return false
     const total = getStage(stageId).waveCount
     if (stageId === 'endless') {
@@ -168,8 +198,9 @@ function isOutcome(won: unknown, completedWaves: unknown, report: unknown): comp
 }
 
 export function battleMaterials(won: boolean, completedWaves: number, report?: unknown) {
+  if (stageOf(report) === TRIAL_STAGE_ID) return 0
   if (isRecord(report) && isStageId(report.stageId)) {
-    const gateMax = gateMaximum(report)
+    const gateMax = gateMaximum(report.gateMax)
     if (gateMax !== null && isInteger(report.gate, 0, gateMax)) {
       return getCampaignMaterials(report.stageId, won, completedWaves, report.gate, gateMax)
     }
@@ -177,22 +208,35 @@ export function battleMaterials(won: boolean, completedWaves: number, report?: u
   return won ? 6 : Math.min(3, Math.floor(completedWaves / 2))
 }
 
-function isResult(value: unknown): boolean {
+function isResult(value: unknown): value is BattleResult<unknown> {
   return isRecord(value) && isId(value.battleId) && isOutcome(value.won, value.completedWaves, value.report)
     && (value.returned === undefined || value.returned === true)
     && value.materials === battleMaterials(value.won === true, value.completedWaves, value.report)
-    && (value.artifactDrop === undefined || (isOwnedArtifact(value.artifactDrop)
+    && (value.unlockedTechnique === undefined
+      || (value.unlockedTechnique === 'sunder' && isTwinTrialClear(value.report)))
+    && (value.artifactDrop === undefined || (stageOf(value.report) !== TRIAL_STAGE_ID && isOwnedArtifact(value.artifactDrop)
       && value.completedWaves > 0 && value.artifactDrop.id === `drop:${value.battleId}`
       && value.artifactDrop.level === 1 && value.artifactDrop.equippedTo === null))
     && value.report !== undefined && value.report !== null
+}
+
+function isBattleIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isId) && new Set(value).size === value.length
+}
+
+function hasBattleId<T>(save: SectSave<T>, id: string) {
+  return save.settledBattleIds.includes(id) || (save.trialBattleIds?.includes(id) ?? false)
 }
 
 function isSave<T>(value: unknown): value is SectSave<T> {
   if (!isRecord(value) || value.version !== SAVE_VERSION || !isInteger(value.revision, 0)
     || !isInteger(value.materials, 0) || !Array.isArray(value.seats)
     || !isInteger(value.seats.length, FOUNDING_SEATS, MAX_SEATS)
-    || !Array.isArray(value.settledBattleIds) || !value.settledBattleIds.every(isId)
-    || new Set(value.settledBattleIds).size !== value.settledBattleIds.length) return false
+    || !isBattleIdList(value.settledBattleIds)
+    || (value.trialBattleIds !== undefined && (!isBattleIdList(value.trialBattleIds) || value.trialBattleIds.length > 2))
+    || (value.sunderUnlocked !== undefined && value.sunderUnlocked !== true)) return false
+  const { settledBattleIds, trialBattleIds } = value
+  if (trialBattleIds?.some(id => settledBattleIds.includes(id))) return false
 
   let hasFoundingDraft = false
   const discipleIds = new Set<string>()
@@ -203,6 +247,7 @@ function isSave<T>(value: unknown): value is SectSave<T> {
       || !Array.isArray(seat.candidates)) return false
     if (isDisciple(seat.disciple)) {
       if (seat.candidates.length || discipleIds.has(seat.disciple.id)
+        || (seat.disciple.technique && value.sunderUnlocked !== true)
         || (hasFoundingDraft && index < FOUNDING_SEATS)) return false
       discipleIds.add(seat.disciple.id)
       recruitedIds.add(seat.disciple.id)
@@ -216,7 +261,7 @@ function isSave<T>(value: unknown): value is SectSave<T> {
     if (seat.candidates.length !== 3 || !seat.candidates.every(isDisciple)
       || new Set(seat.candidates.map((candidate) => candidate.role)).size !== 3) return false
     for (const candidate of seat.candidates) {
-      if (candidate.realm !== 0 || discipleIds.has(candidate.id)) return false
+      if (candidate.realm !== 0 || candidate.technique || discipleIds.has(candidate.id)) return false
       discipleIds.add(candidate.id)
     }
     if (index < FOUNDING_SEATS) hasFoundingDraft = true
@@ -224,11 +269,23 @@ function isSave<T>(value: unknown): value is SectSave<T> {
 
   if (!isProgression(value, recruitedIds)) return false
   if (hasFoundingDraft && (value.seats.length !== FOUNDING_SEATS || value.materials !== 0
-    || value.settledBattleIds.length || value.battle !== null || value.lastResult !== null)) return false
-  if (value.battle !== null && (!isBattle(value.battle)
-    || value.settledBattleIds.includes((value.battle as SavedBattle<T>).id))) return false
-  return value.lastResult === null || (isResult(value.lastResult)
-    && value.settledBattleIds.includes((value.lastResult as BattleResult<T>).battleId))
+    || settledBattleIds.length || trialBattleIds?.length || value.battle !== null
+    || value.lastResult !== null || value.lastTrialResult !== undefined || value.sunderUnlocked)) return false
+  if (value.battle !== null) {
+    if (!isBattle(value.battle)) return false
+    const { id } = value.battle
+    if (settledBattleIds.includes(id) || trialBattleIds?.includes(id)) return false
+  }
+  if (value.lastResult !== null && (!isResult(value.lastResult)
+    || stageOf(value.lastResult.report) === TRIAL_STAGE_ID
+    || !settledBattleIds.includes(value.lastResult.battleId))) return false
+  if (value.lastTrialResult !== undefined) {
+    if (!isResult(value.lastTrialResult)
+      || stageOf(value.lastTrialResult.report) !== TRIAL_STAGE_ID
+      || !trialBattleIds?.includes(value.lastTrialResult.battleId)
+      || (value.lastTrialResult.won && value.sunderUnlocked !== true)) return false
+  }
+  return true
 }
 
 function readOrCreate<T>(key: string): SectSave<T> {
@@ -243,6 +300,32 @@ function readOrCreate<T>(key: string): SectSave<T> {
   const save = openingSave<T>()
   localStorage.setItem(key, JSON.stringify(save))
   return save
+}
+
+function finishTrial<T>(save: SectSave<T>, battle: SavedBattle<T>, snapshot: BattleState): SectSave<T> {
+  const { completedWaves, phase } = snapshot
+  if (phase !== 'won' && phase !== 'lost') {
+    const lastResultId = save.lastTrialResult?.battleId
+    return { ...save, battle: null, trialBattleIds: lastResultId ? [battle.id, lastResultId] : [battle.id] }
+  }
+
+  const won = isTwinTrialClear(snapshot)
+  if (!isOutcome(won, completedWaves, snapshot)) return save
+  const unlockedTechnique = won && !save.sunderUnlocked ? 'sunder' : undefined
+  return {
+    ...save,
+    battle: null,
+    trialBattleIds: [battle.id],
+    ...(unlockedTechnique && { sunderUnlocked: true as const }),
+    lastTrialResult: {
+      battleId: battle.id,
+      won,
+      completedWaves,
+      materials: 0,
+      report: battle.snapshot,
+      ...(unlockedTechnique && { unlockedTechnique }),
+    },
+  }
 }
 
 function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
@@ -278,11 +361,22 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
         seats: [...save.seats, drawSeat(save.seats.length + 1)],
       }
     case 'breakthrough':
-    case 'configure': {
+    case 'configure':
+    case 'configureTechnique': {
       if (!founded || save.battle) return save
       const seat = save.seats.find((entry) => entry.disciple?.id === action.discipleId)
       const disciple = seat?.disciple
       if (!disciple) return save
+      if (action.type === 'configureTechnique') {
+        if (!save.sunderUnlocked || disciple.technique === action.technique
+          || (action.technique !== undefined && action.technique !== 'sunder')) return save
+        const { technique: _technique, ...original } = disciple
+        const updated = action.technique ? { ...original, technique: action.technique } : original
+        return {
+          ...save,
+          seats: save.seats.map(entry => entry === seat ? { ...entry, disciple: updated } : entry),
+        }
+      }
       if (action.type === 'configure') {
         if (disciple.realm < 2 || !isBranch(action.variant) || (disciple.variant ?? 0) === action.variant) return save
         return {
@@ -305,15 +399,49 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
         seats: save.seats.map((entry) => entry === seat ? { ...entry, disciple: promoted } : entry),
       }
     }
+    case 'retryTrial':
+    case 'exitTrial': {
+      const active = save.battle
+      const result = save.lastTrialResult
+      if (active && active.id !== action.battleId) return save
+      if (!active && result?.battleId !== action.battleId) return save
+      const snapshot = active ? active.snapshot : result?.report
+      if (!isTwinTrialSnapshot(snapshot)) return save
+      if (action.type === 'retryTrial'
+        && (!isId(action.nextBattleId) || action.nextBattleId === action.battleId || hasBattleId(save, action.nextBattleId))) return save
+
+      const finished = active ? finishTrial(save, active, snapshot) : save
+      if (active && finished === save) return save
+      const lastTrialResult = finished.lastTrialResult
+      const returned = lastTrialResult?.battleId === action.battleId && !lastTrialResult.returned
+        ? { ...finished, lastTrialResult: { ...lastTrialResult, returned: true as const } }
+        : finished
+      return action.type === 'retryTrial'
+        ? { ...returned, battle: { id: action.nextBattleId, seed: TRIAL_SEED, snapshot: resetTwinTrial(snapshot) as T } }
+        : returned
+    }
     case 'begin':
-      if (!founded || save.battle || !isBattle(action.battle) || save.settledBattleIds.includes(action.battle.id)) return save
+      if (!founded || save.battle || !isBattle(action.battle) || hasBattleId(save, action.battle.id)) return save
       return { ...save, battle: action.battle }
     case 'snapshot':
       if (save.battle?.id !== action.battleId || action.snapshot == null || stageOf(action.snapshot) !== stageOf(save.battle.snapshot)) return save
+      if (stageOf(action.snapshot) === TRIAL_STAGE_ID) {
+        const previous = save.battle.snapshot
+        const next = action.snapshot
+        if (!isTwinTrialSnapshot(next) || (isTwinTrialSnapshot(previous)
+          && (previous.phase === 'won' || previous.phase === 'lost'))) return save
+        if ((next.phase === 'won' || next.phase === 'lost')
+          && !isOutcome(isTwinTrialClear(next), next.completedWaves, next)) return save
+      }
       return { ...save, battle: { ...save.battle, snapshot: action.snapshot } }
     case 'settle': {
       if (save.battle?.id !== action.battleId) return save
       const snapshot = save.battle.snapshot
+      if (isTwinTrialSnapshot(snapshot)) {
+        if ((snapshot.phase !== 'won' && snapshot.phase !== 'lost') || action.completedWaves !== snapshot.completedWaves
+          || action.won !== (snapshot.phase === 'won')) return save
+        return finishTrial(save, save.battle, snapshot)
+      }
       const report = stageOf(snapshot) === undefined ? action.report ?? snapshot : snapshot
       if (stageOf(report) !== stageOf(snapshot) || !isOutcome(action.won, action.completedWaves, report)) return save
       const materials = battleMaterials(action.won, action.completedWaves, report)

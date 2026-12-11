@@ -39,22 +39,26 @@ export function useSectSession(accountId: string | null) {
     return accepted
   }, [accountId])
 
-  const flush = useCallback(() => queue(async () => {
+  const saveCurrentBattle = useCallback(async () => {
     const snapshot = current.current
     const battleId = saved.current?.battle?.id
-    if (!dirty.current || !snapshot || !battleId) return
+    if (!dirty.current || !snapshot || !battleId) return true
     dirty.current = false
     try {
-      await commit({ type: 'snapshot', battleId, snapshot })
+      return await commit({ type: 'snapshot', battleId, snapshot })
     } catch (error) {
       dirty.current = true
       throw error
     }
-  }), [commit, queue])
+  }, [commit])
+
+  const flush = useCallback(() => queue(async () => {
+    await saveCurrentBattle()
+  }), [queue, saveCurrentBattle])
 
   const changeBattle = useCallback((change: (state: BattleState) => BattleState) => {
     const previous = current.current
-    if (!previous) return
+    if (!previous || locked.current) return
     const next = change(previous)
     if (previous === next) return
     dirty.current = true
@@ -68,7 +72,7 @@ export function useSectSession(accountId: string | null) {
     setBusy(true)
     void queue(async () => {
       try {
-        if (await commit(action)) {
+        if (await saveCurrentBattle() && await commit(action)) {
           if (active.current) setError('')
         } else if (active.current) {
           setError('当前操作已失效，请按更新后的名册重试。')
@@ -78,7 +82,7 @@ export function useSectSession(accountId: string | null) {
         if (active.current) setBusy(false)
       }
     })
-  }, [commit, queue])
+  }, [commit, queue, saveCurrentBattle])
 
   useEffect(() => {
     let cancelled = false
@@ -94,7 +98,7 @@ export function useSectSession(accountId: string | null) {
 
     const tick = window.setInterval(() => {
       const previous = current.current
-      if (!previous || previous.phase !== 'battle' || previous.paused || document.hidden) return
+      if (locked.current || !previous || previous.phase !== 'battle' || previous.paused || document.hidden) return
       const next = stepBattle(previous, previous.speed ?? 1)
       if (next === previous) return
       dirty.current = true

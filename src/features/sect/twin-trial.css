@@ -1,0 +1,57 @@
+.sect .sect-twin-entry, .sect .sect-twin-summary, .sect .sect-twin-result {
+  border-color: #80704f;
+  background-color: #1d2723;
+  background-image: radial-gradient(ellipse at 75% 0, #483922 0, transparent 65%), linear-gradient(120deg, #282f22, #151e1b 75%);
+}
+
+.sect-twin-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, .8fr) auto;
+  gap: 12px 20px;
+  align-items: center;
+}
+.sect-twin-entry h2, .sect-twin-result h1, .sect-twin-summary h2 { color: #ffe0a0; }
+.sect-twin-entry-copy { display: grid; gap: 4px; }
+.sect-twin-entry-copy > p, .sect-twin-summary p { font-size: .86rem; }
+.sect .sect-twin-reward { color: #f0cd8d; font-size: .81rem; }
+.sect-twin-previous { grid-column: 1 / -1; color: var(--sect-muted); font-size: .8rem; }
+.sect-twin-lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.sect-twin-lanes > div {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 7px;
+  padding: 8px;
+  border-radius: 7px;
+  border: 1px solid #567e89;
+  background: #213943;
+  color: #caecf4;
+}
+.sect-twin-lanes > div[data-lane="south"] {
+  border-color: #9b654d;
+  background: #442d25;
+  color: #ffddbd;
+}
+.sect-twin-lanes svg { flex: 0 0 auto; }
+.sect-twin-lanes img { width: clamp(30px, 8vw, 56px); height: clamp(30px, 8vw, 56px); object-fit: contain; }
+.sect-twin-lanes strong, .sect-twin-lanes span { display: block; }
+.sect-twin-lanes span { font-size: .76rem; }
+.sect-twin-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.sect-twin-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; align-items: center; }
+.sect-twin-result { display: grid; justify-items: center; gap: 14px; }
+.sect-twin-result .sect-twin-scores { width: min(100%, 480px); }
+.sect-twin-result .sect-twin-controls { justify-content: center; }
+.sect-twin-summary .sect-twin-scores { grid-column: 1 / -1; }
+.sect-twin-pad { margin: 0; }
+.sect-twin-technique { margin-top: 8px; }
+.sect-twin-technique p { font-size: .78rem; }
+
+@media (max-width: 900px) {
+  .sect-twin-entry { grid-template-columns: minmax(0, 1fr) auto; }
+  .sect-twin-entry-copy { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .sect-twin-entry, .sect-twin-summary { grid-template-columns: minmax(0, 1fr); }
+  .sect-twin-entry > .sect-button { justify-self: start; }
+  .sect-twin-controls > .sect-button { min-height: 42px; }
+}

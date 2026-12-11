@@ -9,6 +9,8 @@ import { DEFAULT_STAGE_ID, ENDLESS_STAGE, STAGES, getStage, type StageId } from 
 import { createBattle, getUpgradeLevel, UPGRADE_TYPES, type BattleState } from './combat'
 import { ENEMY_NAMES, LANE_NAMES, makeWave } from './combat-data'
 import { BREAKTHROUGH_COSTS, EXPANSION_COST, MAX_SEATS, REALM_NAMES, RECRUIT_COST, ROLE_INFO, type Disciple, type SectAction, type SectSave, type Seat } from './model'
+import { TRIAL_STAGE_ID, isTwinTrialClear } from './twin-trial'
+import { TwinTrialControls, TwinTrialEntry, TwinTrialScores, TWIN_TRIAL_LABEL } from './TwinTrial'
 import './sect-training.css'
 
 const roleIcons = { sword: Swords, mage: Flame, body: Shield, array: Sparkles, talisman: ScrollText, alchemist: Leaf }
@@ -83,6 +85,8 @@ export function SectHall({ save, busy, onAction, onBegin, onReview }: HallProps)
       </div>
     </header>
 
+    {!firstSeat && <TwinTrialEntry unlocked={Boolean(save.sunderUnlocked)} previous={save.lastTrialResult?.report}
+      busy={busy} onBegin={() => onBegin(TRIAL_STAGE_ID)} />}
     {!firstSeat && <section className="sect-panel sect-routes" aria-label="选择关卡">
       <h2>选择关卡</h2>
       <div className="sect-route-options">
@@ -111,7 +115,7 @@ export function SectHall({ save, busy, onAction, onBegin, onReview }: HallProps)
       {training.length > 0 && <div className="sect-roster-grid">
         {training.map(({ disciple, health, nextHealth }) => <DiscipleCard key={disciple.id} disciple={disciple}
           health={health} nextHealth={nextHealth} balance={save.materials} busy={busy}
-          founded={!firstSeat} onAction={onAction} />)}
+          founded={!firstSeat} sunderUnlocked={Boolean(save.sunderUnlocked)} onAction={onAction} />)}
       </div>}
       {!firstSeat && save.seats.some(seat => !seat.disciple) && <div className="sect-empty-seats">
         {save.seats.filter(seat => !seat.disciple).map(seat => <button key={seat.id} type="button" className="sect-button" aria-pressed={seat.id === chosenSeatId}
@@ -162,13 +166,14 @@ const legacyEffects = {
   alchemist: '为覆盖内友方恢复气血并附加护盾。',
 } satisfies Record<Disciple['role'], string>
 
-function DiscipleCard({ disciple, health, nextHealth, balance, busy, founded, onAction }: {
+function DiscipleCard({ disciple, health, nextHealth, balance, busy, founded, sunderUnlocked, onAction }: {
   disciple: Disciple
   health: number
   nextHealth: number
   balance: number
   busy: boolean
   founded: boolean
+  sunderUnlocked: boolean
   onAction: HallProps['onAction']
 }) {
   const { realm, branch, id } = disciple
@@ -237,10 +242,20 @@ function DiscipleCard({ disciple, health, nextHealth, balance, busy, founded, on
       </label>
       <p className="sect-note">变式效果 · {variantEffect}</p>
     </div>}
+    {sunderUnlocked && <div className="sect-twin-technique">
+      <label className="sect-select">出战招式
+        <select disabled={busy} value={disciple.technique ?? ''} onChange={event => onAction(
+          { type: 'configureTechnique', discipleId: id, technique: event.target.value === 'sunder' ? 'sunder' : undefined },
+        )}>
+          <option value="">常规攻击</option><option value="sunder">破阵式</option>
+        </select>
+      </label>
+      <p className="sect-note">装备后优先攻击射界内的带盾敌人，绕过 65% 的护盾减伤，对无盾敌人的普攻伤害降低 15%。</p>
+    </div>}
   </article>
 }
 
-export function SectResult({ report, materials, balance, claimed, drop, busy, onReturn }: {
+export function SectResult({ report, materials, balance, claimed, drop, busy, onReturn, trialUnlocked, previousTrial, onRetryTrial, onExitTrial }: {
   report: BattleState
   materials: number
   balance: number
@@ -248,7 +263,24 @@ export function SectResult({ report, materials, balance, claimed, drop, busy, on
   drop?: OwnedArtifact
   busy: boolean
   onReturn: () => void
+  trialUnlocked?: boolean
+  previousTrial?: BattleState
+  onRetryTrial?: () => void
+  onExitTrial?: () => void
 }) {
+  if (report.stageId === TRIAL_STAGE_ID) {
+    const cleared = isTwinTrialClear(report)
+    return <section className="sect-panel sect-twin-result" data-outcome={cleared ? 'won' : 'lost'}>
+      <div className="sect-result-head">
+        <div className="sect-seal"><Swords size={26} aria-hidden="true" /></div>
+        <h1>{cleared ? '双路无漏' : '试炼未通过'}</h1>
+        <p>{TWIN_TRIAL_LABEL} · 守完 {report.completedWaves}/{getStage(TRIAL_STAGE_ID).waveCount} 波 · 山门余 {report.gate} 点耐久</p>
+        <p>{cleared ? trialUnlocked ? '破阵式已解锁，可在宗门名册调整装备。' : '首通解锁「破阵式」，宗门全员可装备。' : '歼灭北、南两路敌人并保持零漏防即可通过。'}</p>
+      </div>
+      <TwinTrialScores report={report} previous={previousTrial} />
+      <TwinTrialControls busy={busy} onRetryTrial={onRetryTrial} onExitTrial={onExitTrial ?? onReturn} />
+    </section>
+  }
   const upgrades = report.units.reduce((total, unit) => total + UPGRADE_TYPES.reduce((levels, type) => levels + getUpgradeLevel(unit, type), 0), 0)
   const won = report.phase === 'won'
   const stage = getStage(report.stageId)

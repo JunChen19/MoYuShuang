@@ -1,5 +1,6 @@
 import { ENDLESS_STAGE_ID, getStage, getStageSpeed } from './campaign.ts';
 import type { StageId } from './campaign.ts';
+import { TRIAL_DEPLOY_LIMIT, TRIAL_SEED, TRIAL_STAGE_ID } from './twin-trial.ts';
 import { CELLS, ENEMY_NAMES, ENEMY_STATS, LANES, LANE_NAMES, PADS, getEndlessEnemyScale, makeCampaignWave, makeWave } from './combat-data.ts';
 import type { EnemyKind, Lane, WavePreview } from './combat-data.ts';
 import { BOSS_ENCOUNTERS, ENCOUNTER_VERSION, type BossVariant } from './encounters.ts';
@@ -64,6 +65,7 @@ export interface BattleEffect {
   from: BattleEffectPoint;
   to: BattleEffectPoint;
   displacedFrom?: EnemyEffectPoint;
+  sunderHit?: true;
   damage?: number;
   healing?: number;
   defeated?: boolean;
@@ -162,7 +164,7 @@ interface Spawn {
   bossVariant?: BossVariant;
   escort?: true;
 }
-export interface FormationChange { discipleId: string; padId: number }
+export interface FormationChange { discipleId: string; padId: number | null }
 
 export interface BattleBonuses {
   damage: number;
@@ -174,6 +176,7 @@ export interface BattleBonuses {
 export interface BattleState {
   speed?: 1 | 2 | 3;
   stageId?: StageId;
+  trialFormation?: FormationChange[];
   augmentChoices?: AugmentChoice[];
   wavePlanVersion?: 2;
   encounterVersion?: typeof ENCOUNTER_VERSION;
@@ -217,7 +220,7 @@ export function getGateMax(state: Pick<BattleState, 'gateMax'>): number {
 export function createBattle(seed: number, disciples: readonly Disciple[], stageId?: StageId, bonuses?: BattleBonuses): BattleState {
   const gate = 8 + (bonuses?.gate ?? 0);
   return {
-    seed: seed >>> 0, wavePlanVersion: 2, phase: 'prepare', paused: false, wave: 1, tick: 0, elapsedTicks: 0, completedWaves: 0,
+    seed: stageId === TRIAL_STAGE_ID ? TRIAL_SEED : seed >>> 0, wavePlanVersion: 2, phase: 'prepare', paused: false, wave: 1, tick: 0, elapsedTicks: 0, completedWaves: 0,
     ...(stageId && { stageId }),
     ...(stageId === ENDLESS_STAGE_ID && { encounterVersion: ENCOUNTER_VERSION }),
     buildVersion: 1,
@@ -305,29 +308,41 @@ export function getFormationCost(state: BattleState, changes: readonly Formation
   if (state.phase !== 'prepare' || !changes.length) return null;
   const destinations = new Map(changes.map(change => [change.discipleId, change.padId]));
   if (destinations.size !== changes.length) return null;
+  const trial = state.stageId === TRIAL_STAGE_ID;
   const moved = new Set(state.moved);
   let cost = 0;
   for (const [id, padId] of destinations) {
     const unit = state.units.find(candidate => candidate.disciple.id === id);
-    if (!unit || unit.hp <= 0 || !Number.isInteger(padId) || !PADS[padId] || unit.padId === padId || moved.has(id)) return null;
+    if (!unit || unit.hp <= 0 || unit.padId === padId) return null;
+    if (padId === null ? !trial : !Number.isInteger(padId) || !PADS[padId]) return null;
+    if (trial) continue;
+    if (moved.has(id)) return null;
     if (unit.padId !== null) moved.add(id);
     cost += unit.padId === null ? 2 : 1;
   }
-  const occupants = state.units.map(unit => destinations.get(unit.disciple.id) ?? unit.padId).filter(padId => padId !== null);
-  return moved.size <= 2 && new Set(occupants).size === occupants.length && cost <= state.stones ? cost : null;
+  const occupants = state.units.map(unit => {
+    const destination = destinations.get(unit.disciple.id);
+    return destination === undefined ? unit.padId : destination;
+  }).filter(padId => padId !== null);
+  if (new Set(occupants).size !== occupants.length) return null;
+  if (trial) return occupants.length <= TRIAL_DEPLOY_LIMIT ? 0 : null;
+  return moved.size <= 2 && cost <= state.stones ? cost : null;
 }
 
 export function applyFormation(state: BattleState, changes: readonly FormationChange[]): BattleState {
   const cost = getFormationCost(state, changes);
   if (cost === null) return state;
   const destinations = new Map(changes.map(change => [change.discipleId, change.padId]));
-  const moved = [...state.moved, ...state.units.filter(unit => unit.padId !== null && destinations.has(unit.disciple.id)).map(unit => unit.disciple.id)];
+  const moved = state.stageId === TRIAL_STAGE_ID ? state.moved : [
+    ...state.moved,
+    ...state.units.filter(unit => unit.padId !== null && destinations.has(unit.disciple.id)).map(unit => unit.disciple.id),
+  ];
   const units = state.units.map(unit => {
     const padId = destinations.get(unit.disciple.id);
-    return padId === undefined ? unit : {
-      ...unit, padId,
-      config: { ...unit.config, targetCell: (unit.disciple.role === 'body' ? PADS[padId].blockCells : getSkillCells(unit, padId)).includes(unit.config.targetCell ?? -1) ? unit.config.targetCell : null },
-    };
+    if (padId === undefined) return unit;
+    const targetCells = padId === null ? [] : unit.disciple.role === 'body' ? PADS[padId].blockCells : getSkillCells(unit, padId);
+    const targetCell = targetCells.includes(unit.config.targetCell ?? -1) ? unit.config.targetCell : null;
+    return { ...unit, padId, config: { ...unit.config, targetCell } };
   });
   return { ...state, stones: state.stones - cost, units, moved };
 }
@@ -351,6 +366,10 @@ export function configureUnit(state: BattleState, id: string, config: Partial<Un
 export function startWave(state: BattleState): BattleState {
   const preview = getPreview(state);
   if (state.phase !== 'prepare' || !preview || getAugmentOffers(state).length) return state;
+  const trialFormation = state.stageId === TRIAL_STAGE_ID
+    ? activeUnits(state).map(unit => ({ discipleId: unit.disciple.id, padId: unit.padId }))
+    : undefined;
+  if (trialFormation && (trialFormation.length === 0 || trialFormation.length > TRIAL_DEPLOY_LIMIT)) return state;
   state = applyAutoEconomy(state, purchaseRefinement);
   const { barrier } = getPathEffects(state.augmentChoices);
   const spawns = preview.groups.flatMap(group => Array.from({ length: group.count }, (_, index) => ({
@@ -360,7 +379,7 @@ export function startWave(state: BattleState): BattleState {
     ...(group.escort && { escort: group.escort }),
   }))).sort((a, b) => a.tick - b.tick);
   return {
-    ...state, wavePlanVersion: 2, phase: 'battle', paused: false, tick: 0, spawns, spawnIndex: 0, effects: [],
+    ...state, ...(trialFormation && { trialFormation }), wavePlanVersion: 2, phase: 'battle', paused: false, tick: 0, spawns, spawnIndex: 0, effects: [],
     units: state.units.map(unit => ({
       ...unit,
       ...(unit.contribution && unit.padId !== null && unit.hp > 0 && {
@@ -375,6 +394,37 @@ export function startWave(state: BattleState): BattleState {
       lastAttackTick: -100, lastHitTick: -100,
     })),
   };
+}
+
+export function createTwinTrialRetry(
+  previous: BattleState,
+  disciples: readonly Disciple[] = previous.units.map(unit => unit.disciple),
+  bonuses: BattleBonuses | undefined = previous.bonuses,
+): BattleState {
+  if (previous.stageId !== TRIAL_STAGE_ID) return previous;
+  const fresh = {
+    ...createBattle(TRIAL_SEED, disciples, TRIAL_STAGE_ID, bonuses),
+    ...(previous.speed && { speed: previous.speed }),
+  };
+  const savedFormation = Array.isArray(previous.trialFormation)
+    ? previous.trialFormation
+    : activeUnits(previous).map(unit => ({ discipleId: unit.disciple.id, padId: unit.padId }));
+  const roster = new Set(disciples.map(disciple => disciple.id));
+  const changes = savedFormation.filter(change => change && roster.has(change.discipleId) &&
+    change.padId !== null && Number.isInteger(change.padId) && PADS[change.padId]);
+  const formed = applyFormation(fresh, changes);
+  return formed.units.reduce((state, unit) => {
+    const prior = previous.units.find(candidate => candidate.disciple.id === unit.disciple.id);
+    if (!prior?.config) return state;
+    const sameVariant = (prior.disciple.variant ?? 0) === (unit.disciple.variant ?? 0);
+    return configureUnit(state, unit.disciple.id, {
+      ...prior.config, variant: sameVariant ? prior.config.variant : unit.config.variant,
+    });
+  }, formed);
+}
+
+export function resetTwinTrial(snapshot: BattleState): BattleState {
+  return createTwinTrialRetry(snapshot);
 }
 
 export function retreatBattle(state: BattleState): BattleState {
@@ -420,13 +470,14 @@ function padPoint(padId: number): BattleEffectPoint {
 
 function enemyEffect(
   state: MutableBattleState, kind: BattleEffect['kind'], from: BattleEffectPoint,
-  enemy: BattleEnemy, previousHp: number, role?: Disciple['role'], displacedFrom?: EnemyEffectPoint,
+  enemy: BattleEnemy, previousHp: number, role?: Disciple['role'],
+  details?: Pick<BattleEffect, 'displacedFrom' | 'sunderHit'>,
 ) {
   const damage = previousHp - enemy.hp;
   emitEffect(state, {
     kind, from, to: enemyPoint(enemy),
     ...(role ? { role } : {}),
-    ...(displacedFrom ? { displacedFrom } : {}),
+    ...details,
     ...(damage > 0 ? { damage, defeated: enemy.hp === 0 } : {}),
   });
 }
@@ -499,14 +550,21 @@ function stopEnemy(state: BattleState, enemy: BattleEnemy, ticks: number, force 
   return true;
 }
 
+function hasShield(enemy: BattleEnemy): boolean {
+  return enemy.shielded || (enemy.bossShieldTicks ?? 0) > 0;
+}
+
 function enemyDamage(
   state: BattleState, enemy: BattleEnemy, damage: number,
   school: 'physical' | 'piercingPhysical' | 'magic' | 'piercingMagic' = 'physical', attacker?: BattleUnit, resolved = false,
+  shieldPierce = 0,
 ) {
   if (enemy.hp <= 0) return;
   const marked = Boolean(state.stageId) && (enemy.markTicks ?? 0) > 0;
   const physicalShield = marked ? MARK_SHIELD_FACTOR : 0.65;
-  const guard = (enemy.shielded || enemy.bossShieldTicks) && (school === 'physical' || school === 'magic') ? physicalShield : 1;
+  const guard = hasShield(enemy) && (school === 'physical' || school === 'magic')
+    ? physicalShield + (1 - physicalShield) * shieldPierce
+    : 1;
   const resistance = enemy.kind === 'warden' && (school === 'magic' || school === 'piercingMagic') ? (marked ? 0.75 : 0.5) : 1;
   const artifact = attacker?.disciple.artifact;
   const multiplier = attacker ? (state.bonuses?.damage ?? 1) * (artifact?.damage ?? 1) : 1;
@@ -524,7 +582,7 @@ function enemyDamage(
   enemy.lastHitTick = state.tick;
   if (enemy.hp === 0) {
     state.kills = (state.kills ?? 0) + 1;
-    if (state.kills % KILLS_PER_STONE === 0) state.stones++;
+    if (state.stageId !== TRIAL_STAGE_ID && state.kills % KILLS_PER_STONE === 0) state.stones++;
     if (enemy.burnCanSpread) spreadBurn(state.enemies, enemy, state.tick);
   }
 }
@@ -609,7 +667,8 @@ function moveEnemies(state: BattleState, frostMovement: number) {
       enemy.progress = Math.max(0, enemy.progress - 1);
       continue;
     }
-    const damage = ENEMY_STATS[enemy.kind].gate;
+    const gateHit = ENEMY_STATS[enemy.kind].gate;
+    const damage = state.stageId === TRIAL_STAGE_ID ? Math.min(state.gate, gateHit) : gateHit;
     state.gate = Math.max(0, state.gate - damage);
     state.leaks.push({ wave: state.wave, lane: enemy.lane, kind: enemy.kind, damage });
     log(state, LANE_NAMES[enemy.lane] + enemyName(enemy) + '入门，山门损失' + damage + '点');
@@ -687,7 +746,7 @@ function unitSkill(state: MutableBattleState, unit: BattleUnit & { padId: number
         if (realm && branch === 1) enemy.slowTicks = Math.max(enemy.slowTicks, enhancedTicks(20));
       }
       enemyEffect(state, 'array', padPoint(unit.padId), enemy, enemy.hp, role,
-        enemy.cell === origin.cell ? undefined : origin);
+        enemy.cell === origin.cell ? undefined : { displacedFrom: origin });
     }
     if (targets.length) unit.skillCooldown = realm >= 2 && variant ? 75 : 60;
   }
@@ -779,7 +838,11 @@ function unitAttacks(
     const { role, realm, branch } = unit.disciple;
     const variant = realm >= 2 && unit.config.variant === 1;
     const aim = getSkillCells(unit);
-    const [target, secondary] = state.enemies.filter(enemy => enemy.hp > 0 && aim.includes(enemy.cell)).sort(enemyOrder);
+    const sunder = unit.disciple.technique === 'sunder';
+    const shieldPierce = sunder ? 0.65 : 0;
+    const attackModifier = (enemy: BattleEnemy) => sunder && !hasShield(enemy) ? 0.85 : 1;
+    const [target, secondary] = state.enemies.filter(enemy => enemy.hp > 0 && aim.includes(enemy.cell))
+      .sort((a, b) => (sunder ? Number(hasShield(b)) - Number(hasShield(a)) : 0) || enemyOrder(a, b));
     if (!target || target.id !== unit.comboId) {
       unit.combo = 0;
       unit.comboId = target?.id ?? null;
@@ -811,18 +874,21 @@ function unitAttacks(
       const surge = isSpecialized(unit, 'mage-surge') ? 1 + 0.12 * Math.min(5, affected.length - 1) : 1;
       for (const enemy of affected) {
         const previousHp = enemy.hp;
+        const sunderHit = sunder && hasShield(enemy);
         const singleElite = realm && branch === 1 && isElite(enemy) && affected.length === 1;
-        const damage = (28 * strengthened + (singleElite ? 10 : 0)) * scale * generalDamage * surge;
-        enemyDamage(state, enemy, damage * frostDamage(enemy), variant ? 'piercingMagic' : 'magic', unit);
+        const damage = (28 * strengthened + (singleElite ? 10 : 0)) * scale * generalDamage * surge * attackModifier(enemy);
+        enemyDamage(state, enemy, damage * frostDamage(enemy), variant ? 'piercingMagic' : 'magic', unit, false, shieldPierce);
         if (enemy === target && enemy.hp > 0 && isSpecialized(unit, 'mage-embers')) {
           const dealt = previousHp - enemy.hp;
           enemy.embers = { nextTick: state.tick + 5, pulses: 4, damage: dealt / 8, discipleId: unit.disciple.id };
         }
         onHit(enemy, damage);
-        enemyEffect(state, 'attack', from, enemy, previousHp, role);
+        enemyEffect(state, 'attack', from, enemy, previousHp, role, sunderHit ? { sunderHit: true } : undefined);
       }
       continue;
     }
+    const targetModifier = attackModifier(target);
+    const sunderHit = sunder && hasShield(target);
     if (role === 'sword' && ++unit.combo >= (realm && branch === 0 ? 2 : 3) && target.shielded) {
       target.shielded = false;
       log(state, unit.disciple.name + '连击破盾');
@@ -831,20 +897,23 @@ function unitAttacks(
     const duel = isSpecialized(unit, 'sword-duel') && isElite(target) ? 1 + 0.12 * Math.min(5, unit.combo) : 1;
     const school = isSpecialized(unit, 'sword-pierce') ? 'piercingPhysical' : 'physical';
     const damage = baseDamage * scale * strengthened * generalDamage;
+    const primaryDamage = damage * targetModifier;
     const previousHp = target.hp;
     const targetFrostDamage = frostDamage(target);
-    enemyDamage(state, target, damage * targetFrostDamage * duel, school, unit);
+    enemyDamage(state, target, primaryDamage * targetFrostDamage * duel, school, unit, false, shieldPierce);
     if (role === 'sword' && variant && unit.combo % 3 === 0) {
-      enemyDamage(state, target, 12 * generalDamage * targetFrostDamage, 'piercingMagic', unit);
+      enemyDamage(state, target, 12 * generalDamage * targetModifier * targetFrostDamage, 'piercingMagic', unit);
     }
-    onHit(target, damage * duel);
-    enemyEffect(state, 'attack', from, target, previousHp, role);
+    onHit(target, primaryDamage * duel);
+    enemyEffect(state, 'attack', from, target, previousHp, role, sunderHit ? { sunderHit: true } : undefined);
     const cleave = secondary ? getCleaveMultiplier(state, unit.disciple.id) : 0;
     if (secondary && cleave) {
       const previousHp = secondary.hp;
-      enemyDamage(state, secondary, damage * cleave * frostDamage(secondary), school, unit);
-      onHit(secondary, damage * cleave);
-      enemyEffect(state, 'attack', from, secondary, previousHp, role);
+      const sunderHit = sunder && hasShield(secondary);
+      const cleaveDamage = damage * cleave * attackModifier(secondary);
+      enemyDamage(state, secondary, cleaveDamage * frostDamage(secondary), school, unit, false, shieldPierce);
+      onHit(secondary, cleaveDamage);
+      enemyEffect(state, 'attack', from, secondary, previousHp, role, sunderHit ? { sunderHit: true } : undefined);
     }
     if (role === 'body' && variant) unit.hp = Math.min(unit.maxHp, unit.hp + 4);
   }

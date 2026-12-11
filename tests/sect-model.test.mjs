@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { applySect, applySectChange, battleMaterials, loadSect, sectStorageKey } from '../src/features/sect/model.ts'
+import { applyFormation, createBattle, startWave } from '../src/features/sect/combat.ts'
+import { TRIAL_SEED, TRIAL_STAGE_ID } from '../src/features/sect/twin-trial.ts'
 
 import {
   ARTIFACTS, RARITIES, battleArtifactDrop, getExpeditionDisciples, getProgressionBonuses,
@@ -338,4 +340,140 @@ test('deep endless runs produce more artifact drops and unlock higher rarities',
   assert.equal(early[2], 0)
   assert.equal(early[3], 0)
   assert.ok(deep[2] + deep[3] > early[0] + early[1])
+})
+
+function trialBattle(save, id) {
+  return {
+    id,
+    seed: TRIAL_SEED,
+    snapshot: createBattle(TRIAL_SEED, getExpeditionDisciples(save), TRIAL_STAGE_ID),
+  }
+}
+
+async function saveTrialFinish(save, leaks = []) {
+  const report = { ...save.battle.snapshot, phase: 'won', completedWaves: 1, leaks }
+  return applySect(null, save.revision, { type: 'snapshot', battleId: save.battle.id, snapshot: report })
+}
+
+test('trial first clear grants one free configurable technique and leaves campaign rewards and reports intact', async () => {
+  let save = await earnWin(null, await found(), 'ordinary-campaign')
+  const { materials, artifacts, lastResult, settledBattleIds } = save
+  const discipleId = save.seats[0].disciple.id
+  const configure = { type: 'configureTechnique', discipleId, technique: 'sunder' }
+  assert.equal((await applySectChange(null, save.revision, configure)).accepted, false)
+
+  const first = trialBattle(save, 'first-clear')
+  save = await applySect(null, save.revision, { type: 'begin', battle: first })
+  save = await saveTrialFinish(save)
+  const exit = { type: 'exitTrial', battleId: first.id }
+  const attempts = await Promise.all([
+    applySectChange(null, save.revision, exit),
+    applySectChange(null, save.revision, exit),
+  ])
+  assert.deepEqual(attempts.map(result => result.accepted), [true, false])
+  save = await loadSect()
+  assert.equal(save.battle, null)
+  assert.equal(save.sunderUnlocked, true)
+  assert.equal(save.lastTrialResult.unlockedTechnique, 'sunder')
+  assert.equal(save.lastTrialResult.returned, true)
+  assert.equal(save.lastTrialResult.materials, 0)
+  assert.equal(save.lastTrialResult.artifactDrop, undefined)
+  assert.equal(save.materials, materials)
+  assert.deepEqual(save.artifacts, artifacts)
+  assert.deepEqual(save.lastResult, lastResult)
+  assert.deepEqual(save.settledBattleIds, settledBattleIds)
+
+  save = await applySect(null, save.revision, configure)
+  assert.equal((await loadSect()).seats[0].disciple.technique, 'sunder')
+  const ordinary = createBattle(18, getExpeditionDisciples(save), 'mountain')
+  assert.equal(ordinary.units.find(unit => unit.disciple.id === discipleId).disciple.technique, 'sunder')
+  assert.equal(save.seats[1].disciple.technique, undefined)
+  save = await applySect(null, save.revision, { type: 'configureTechnique', discipleId })
+  assert.equal(save.seats[0].disciple.technique, undefined)
+  assert.equal(save.materials, materials)
+
+  const replay = trialBattle(save, 'replay')
+  save = await applySect(null, save.revision, { type: 'begin', battle: replay })
+  save = await saveTrialFinish(save)
+  save = await applySect(null, save.revision, {
+    type: 'settle', battleId: replay.id, won: true, completedWaves: 1,
+  })
+  assert.equal(save.lastTrialResult.won, true)
+  assert.equal(save.lastTrialResult.unlockedTechnique, undefined)
+  assert.equal(save.sunderUnlocked, true)
+  assert.deepEqual(await loadSect(), save)
+})
+
+test('a trial that leaks cannot unlock the technique and trial attempts keep no campaign rewards', async () => {
+  let save = await found()
+  const battle = trialBattle(save, 'with-leak')
+  save = await applySect(null, save.revision, { type: 'begin', battle })
+  save = await saveTrialFinish(save, [{ lane: 'north' }])
+  save = await applySect(null, save.revision, {
+    type: 'settle', battleId: battle.id, won: true, completedWaves: 1,
+  })
+  assert.equal(save.sunderUnlocked, undefined)
+  assert.equal(save.lastTrialResult.won, false)
+  assert.equal(save.lastTrialResult.unlockedTechnique, undefined)
+  assert.equal(save.lastTrialResult.materials, 0)
+  assert.equal(save.materials, 0)
+  assert.deepEqual(save.artifacts, [])
+  assert.deepEqual(await loadSect(), save)
+})
+
+test('trial retry preserves formation, retires queued writes, and settles a completed first clear atomically', async () => {
+  let save = await found()
+  const battle = trialBattle(save, 'setup')
+  const discipleId = battle.snapshot.units[0].disciple.id
+  battle.snapshot = applyFormation(battle.snapshot, [{ discipleId, padId: 0 }])
+  assert.equal(battle.snapshot.units[0].padId, 0)
+  save = await applySect(null, save.revision, { type: 'begin', battle })
+
+  async function retry(nextBattleId) {
+    const former = save.battle
+    save = await applySect(null, save.revision, { type: 'retryTrial', battleId: former.id, nextBattleId })
+    assert.equal(save.battle.id, nextBattleId)
+    const { snapshot } = save.battle
+    assert.equal(snapshot.seed, TRIAL_SEED)
+    assert.equal(snapshot.phase, 'prepare')
+    assert.equal(snapshot.units[0].padId, 0)
+    assert.equal(snapshot.units.length, battle.snapshot.units.length)
+    assert.equal(snapshot.tick, 0)
+    assert.equal(snapshot.completedWaves, 0)
+    assert.deepEqual(snapshot.leaks, [])
+    assert.deepEqual(snapshot.enemies, [])
+    assert.equal(snapshot.units[0].hp, snapshot.units[0].maxHp)
+    assert.equal((await applySectChange(null, save.revision, {
+      type: 'snapshot', battleId: former.id, snapshot: former.snapshot,
+    })).accepted, false)
+    assert.equal((await applySectChange(null, save.revision, {
+      type: 'settle', battleId: former.id, won: true, completedWaves: 1,
+    })).accepted, false)
+    assert.ok(save.trialBattleIds.length <= 2)
+    assert.deepEqual(await loadSect(), save)
+  }
+
+  await retry('ready')
+  const active = startWave(save.battle.snapshot)
+  assert.equal(active.phase, 'battle')
+  save = await applySect(null, save.revision, {
+    type: 'snapshot', battleId: save.battle.id, snapshot: active,
+  })
+  await retry('try-again')
+  assert.equal(save.sunderUnlocked, undefined)
+  assert.equal(save.lastTrialResult, undefined)
+
+  save = await saveTrialFinish(save)
+  await retry('after-clear')
+  assert.equal(save.sunderUnlocked, true)
+  assert.equal(save.lastTrialResult.unlockedTechnique, 'sunder')
+  assert.equal(save.lastTrialResult.returned, true)
+  assert.equal(save.materials, 0)
+  await retry('another-retry')
+  assert.equal(save.lastTrialResult.battleId, 'try-again')
+
+  save = await applySect(null, save.revision, { type: 'exitTrial', battleId: save.battle.id })
+  assert.equal(save.battle, null)
+  assert.equal(save.sunderUnlocked, true)
+  assert.deepEqual(await loadSect(), save)
 })

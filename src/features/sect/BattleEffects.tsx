@@ -273,6 +273,11 @@ export function BattleFlare({ effect, from, to, displaced, valueAt, detail }: Po
           <Impact style={style} effect={effect} reverse={from.x > to.x} />
           <Shards rocky={style === 'quake' || style === 'mountain'} defeated={effect.defeated} />
         </> : <path className="sect-vfx-spark" d="M-5 -20 0 -27 5 -20 0 -16Z M-9 -22 -7 -26 -6 -22Z" opacity=".74" />}
+        {effect.sunderHit && <g className="sect-sunder-hit" transform="translate(16,-28)">
+          <title>破阵式 · 穿盾</title>
+          <path d="M0 -11 9 -8 8 1Q7 6 0 11Q-8 6 -9 1L-10 -8Z" />
+          <path d="M-14 8 -2 -3 -4 -4 13 -10 6 2 5 -2Z" />
+        </g>}
       </g>
     </g>
     {hasNumbers && <g transform={translate(valueAt)}><text x={effect.kind === 'burn' ? 13 : 0}
