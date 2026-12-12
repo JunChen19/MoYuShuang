@@ -18,7 +18,7 @@ import { StoneWorkshop } from './StoneWorkshop'
 import { DisciplePortrait } from './DisciplePortrait'
 import { VARIANT_EFFECTS } from './SectHall'
 import { TRIAL_DEPLOY_LIMIT, TRIAL_STAGE_ID } from './twin-trial'
-import { TwinTrialControls, TwinTrialScores } from './TwinTrial'
+import { TwinTrialControls, TwinTrialFormations, TwinTrialScores, type TwinTrialFormationProps } from './TwinTrial'
 
 const legacyEffects = {
   sword: '破除一敌护盾并造成 150 点伤害',
@@ -59,12 +59,13 @@ function unitLocation(unit: Unit) {
   return unit.hp <= 0 ? '已倒地' : unit.padId === null ? '待上阵' : '第 ' + (unit.padId + 1) + ' 台'
 }
 
-export function BattleHall({ battle, onChange, busy, onRetryTrial, onExitTrial }: {
+export function BattleHall({ battle, onChange, busy, onRetryTrial, onExitTrial, trialFormations }: {
   battle: BattleState
   onChange: BattleChange
   busy?: boolean
   onRetryTrial?: () => void
   onExitTrial?: () => void
+  trialFormations?: TwinTrialFormationProps
 }) {
   const [expanded, setExpanded] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -114,12 +115,12 @@ export function BattleHall({ battle, onChange, busy, onRetryTrial, onExitTrial }
   return <div ref={stageRef} className="sect-battle-stage" data-expanded={expanded} role={expanded ? 'dialog' : undefined}
     aria-label={expanded ? '放大的' + getStage(battle.stageId).name + '战场' : undefined} aria-modal={expanded || undefined} onKeyDown={handleKeyDown}>
     <BattleWave key={battle.wave + '-' + battle.phase} battle={battle} onChange={onChange}
-      busy={busy} onRetryTrial={onRetryTrial} onExitTrial={onExitTrial} augmentStrategy={augmentStrategy} setAugmentStrategy={setAugmentStrategy} automatic={automatic} setAutomatic={setAutomatic} automaticAugment={automaticAugment} setAutomaticAugment={setAutomaticAugment}
+      busy={busy} onRetryTrial={onRetryTrial} onExitTrial={onExitTrial} trialFormations={trialFormations} augmentStrategy={augmentStrategy} setAugmentStrategy={setAugmentStrategy} automatic={automatic} setAutomatic={setAutomatic} automaticAugment={automaticAugment} setAutomaticAugment={setAutomaticAugment}
       coverage={coverage} setCoverage={setCoverage} selectedId={selectedId} onSelect={setSelectedId} expanded={expanded} onZoom={() => setExpanded(value => !value)} />
   </div>
 }
 
-function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, coverage, setCoverage, automatic, setAutomatic, automaticAugment, setAutomaticAugment, augmentStrategy, setAugmentStrategy, busy, onRetryTrial, onExitTrial }: {
+function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, coverage, setCoverage, automatic, setAutomatic, automaticAugment, setAutomaticAugment, augmentStrategy, setAugmentStrategy, busy, onRetryTrial, onExitTrial, trialFormations }: {
   battle: BattleState
   onChange: BattleChange
   selectedId: string | null
@@ -137,6 +138,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
   busy?: boolean
   onRetryTrial?: () => void
   onExitTrial?: () => void
+  trialFormations?: TwinTrialFormationProps
 }) {
   const [countdown, setCountdown] = useState(AUTOMATIC_DELAY_SECONDS)
   const [retreating, setRetreating] = useState(false)
@@ -300,6 +302,12 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
         <p>{preparing ? '北路破盾、南路清群。全宗任选三人，部署和换位免费。' : '歼灭北、南两路敌人，保持零漏防。'}</p>
       </div>
       <TwinTrialControls busy={busy} onRetryTrial={onRetryTrial} onExitTrial={onExitTrial} />
+      {preparing && trialFormations && <TwinTrialFormations {...trialFormations} busy={busy} deployed={deployed} onApply={slot => {
+        setUnitId(null)
+        setPad(null)
+        selectUnit(null)
+        trialFormations.onApply(slot)
+      }} />}
       {!preparing && <TwinTrialScores report={battle} />}
     </section>}
     {waitingForChoice && <AugmentDraft state={battle} onChoose={offer => onChange(state => chooseAugment(state, offer))} />}

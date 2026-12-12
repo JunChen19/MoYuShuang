@@ -6,7 +6,7 @@ import { BattleHall } from './BattleHall'
 import { OPENING_SEED, SectHall, SectResult } from './SectHall'
 import { useSectSession } from './useSectSession'
 import { getProgressionBonuses, getExpeditionDisciples } from './progression'
-import { battleMaterials } from './model'
+import { battleMaterials, type TrialFormationSlot } from './model'
 import { DEFAULT_STAGE_ID, type StageId } from './campaign'
 import { TRIAL_SEED, TRIAL_STAGE_ID } from './twin-trial'
 import './sect.css'
@@ -28,6 +28,12 @@ function SectSession({ accountId }: { accountId: string | null }) {
     onRetryTrial: () => perform({ type: 'retryTrial', battleId: trialId, nextBattleId: crypto.randomUUID() }),
     onExitTrial: () => perform({ type: 'exitTrial', battleId: trialId }),
   } : {}
+  const trialFormations = trialId && battle?.phase === 'prepare' ? {
+    formations: save.trialFormations,
+    roster: save.seats.flatMap(seat => seat.disciple ? [seat.disciple] : []),
+    onSave: (slot: TrialFormationSlot) => perform({ type: 'saveTrialFormation', battleId: trialId, slot }),
+    onApply: (slot: TrialFormationSlot) => perform({ type: 'applyTrialFormation', battleId: trialId, slot }),
+  } : undefined
   function begin(stageId: StageId) {
     if (!save) return
     const seed = stageId === TRIAL_STAGE_ID ? TRIAL_SEED
@@ -52,7 +58,7 @@ function SectSession({ accountId }: { accountId: string | null }) {
           balance={save.materials} busy={busy} onReturn={settle} {...trialActions}
           trialUnlocked={Boolean(save.sunderUnlocked)} previousTrial={save.lastTrialResult?.report} />
       : battle
-        ? <BattleHall key={save.battle?.id} battle={battle} onChange={changeBattle} busy={busy} {...trialActions} />
+        ? <BattleHall key={save.battle?.id} battle={battle} onChange={changeBattle} busy={busy} trialFormations={trialFormations} {...trialActions} />
         : result && (!result.returned || reviewBattleId === result.battleId)
           ? <SectResult report={result.report} materials={result.materials} drop={result.artifactDrop} balance={save.materials} claimed busy={busy}
               onReturn={() => result.returned ? setReviewBattleId(null) : perform({ type: 'returnFromResult', battleId: result.battleId })} />

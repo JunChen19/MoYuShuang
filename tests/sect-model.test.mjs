@@ -477,3 +477,127 @@ test('trial retry preserves formation, retires queued writes, and settles a comp
   assert.equal(save.sunderUnlocked, true)
   assert.deepEqual(await loadSect(), save)
 })
+
+test('two trial formations persist independently and apply with the current roster and full battle resources', async () => {
+  const account = 'formation-owner'
+  let save = await found(account)
+  const [first, second, third] = getExpeditionDisciples(save).map(disciple => disciple.id)
+  const change = async action => {
+    const result = await applySectChange(account, save.revision, action)
+    assert.equal(result.accepted, true)
+    save = result.save
+  }
+  const apply = (slot, battleId = save.battle.id) => change({ type: 'applyTrialFormation', battleId, slot })
+  const snapshot = value => change({ type: 'snapshot', battleId: save.battle.id, snapshot: value })
+  const store = slot => change({ type: 'saveTrialFormation', battleId: save.battle.id, slot })
+  const pads = () => save.battle.snapshot.units.map(unit => unit.padId)
+  const one = [{ discipleId: first, padId: 1 }, { discipleId: third, padId: 8 }]
+  const two = [{ discipleId: second, padId: 1 }]
+  assert.equal(save.trialFormations, undefined)
+  await change({ type: 'begin', battle: trialBattle(save, 'original') })
+  const fresh = save.battle.snapshot
+  await snapshot(applyFormation(fresh, one))
+  await store(0)
+  await snapshot(applyFormation(fresh, two))
+  await store(1)
+  save = await loadSect(account)
+  assert.deepEqual(save.trialFormations, [one, two])
+  const staleRevision = save.revision
+  await apply(0)
+  assert.deepEqual(pads(), [1, null, 8])
+  assert.equal((await applySectChange(account, staleRevision, {
+    type: 'snapshot', battleId: save.battle.id, snapshot: applyFormation(fresh, two),
+  })).accepted, false)
+  await apply(1)
+  assert.deepEqual(pads(), [null, 1, null])
+  await snapshot({ ...startWave(save.battle.snapshot), phase: 'won', completedWaves: 1 })
+  await change({ type: 'exitTrial', battleId: save.battle.id })
+  assert.deepEqual((await loadSect(account)).trialFormations, [one, two])
+  assert.equal((await loadSect('another-account')).trialFormations, undefined)
+  assert.equal((await loadSect()).trialFormations, undefined)
+
+  entries.set(sectStorageKey(account), JSON.stringify({ ...save, materials: 40 }))
+  await change({ type: 'breakthrough', discipleId: first, branch: 1 })
+  await change({ type: 'configureTechnique', discipleId: first, technique: 'sunder' })
+  const artifactId = save.market[1].id
+  await change({ type: 'buyArtifact', offerId: artifactId })
+  await change({ type: 'equipArtifact', artifactId, discipleId: first })
+  await change({ type: 'upgradeBuilding', building: 'array' })
+  const { seats, artifacts, lastTrialResult, materials } = save
+  await change({ type: 'begin', battle: trialBattle(save, 'reentry') })
+  const prepared = save.battle.snapshot
+  await snapshot({
+    ...prepared, speed: 3, gate: 2, qi: 1, tick: 54, elapsedTicks: 54, kills: 4,
+    units: prepared.units.map(unit => ({ ...unit, hp: 1 })),
+  })
+  await apply(0)
+  const expected = applyFormation(createBattle(
+    TRIAL_SEED, getExpeditionDisciples(save), TRIAL_STAGE_ID, getProgressionBonuses(save),
+  ), one)
+  assert.deepEqual(save.battle.snapshot, { ...expected, speed: 3 })
+  assert.deepEqual(save.battle.snapshot.units[0].disciple, {
+    ...seats[0].disciple, artifact: getExpeditionDisciples(save)[0].artifact,
+  })
+  assert.equal(save.battle.snapshot.units[0].disciple.technique, 'sunder')
+  assert.deepEqual({ seats: save.seats, artifacts: save.artifacts, lastTrialResult: save.lastTrialResult, materials: save.materials },
+    { seats, artifacts, lastTrialResult, materials })
+
+  await store(1)
+  assert.deepEqual((await loadSect(account)).trialFormations, [one, one])
+})
+
+test('trial formation actions reject empty, stale, oversized or conflicting lineups and operations outside preparation', async () => {
+  let save = await found()
+  const battle = trialBattle(save, 'validation')
+  const store = { type: 'saveTrialFormation', battleId: battle.id, slot: 0 }
+  const apply = { ...store, type: 'applyTrialFormation' }
+  const reject = async action => {
+    const result = await applySectChange(null, save.revision, action)
+    assert.equal(result.accepted, false)
+    assert.deepEqual(result.save, save)
+  }
+  const snapshot = async value => {
+    save = await applySect(null, save.revision, { type: 'snapshot', battleId: battle.id, snapshot: value })
+  }
+  const start = battle.snapshot
+  await reject(store)
+  save = await applySect(null, save.revision, { type: 'begin', battle })
+  await reject(store)
+  await reject(apply)
+  const [first, second, third] = start.units
+  const place = (unit, padId) => ({ ...unit, padId })
+  const stale = { ...first, disciple: { ...first.disciple, id: 'retired' } }
+  for (const units of [
+    [place(first, 0), place(second, 0)],
+    [place(first, 0), place(first, 1)],
+    [place(first, 99)],
+    [place(stale, 0)],
+    [place(first, 0), place(second, 1), place(third, 2), place(stale, 3)],
+  ]) {
+    await snapshot({ ...start, units })
+    await reject(store)
+  }
+
+  await snapshot(applyFormation(start, [{ discipleId: first.disciple.id, padId: 0 }]))
+  await reject({ ...store, battleId: 'old-trial' })
+  await reject({ ...store, slot: 2 })
+  save = await applySect(null, save.revision, store)
+  const valid = save
+  entries.set(sectStorageKey(), JSON.stringify({
+    ...save, trialFormations: [[...save.trialFormations[0], { discipleId: 'retired', padId: 1 }], null],
+  }))
+  save = await loadSect()
+  await reject(apply)
+  await snapshot(startWave(valid.battle.snapshot))
+  await reject(store)
+  await reject(apply)
+  save = await saveTrialFinish(save)
+  await reject(store)
+  await reject(apply)
+  save = await applySect(null, save.revision, { type: 'exitTrial', battleId: battle.id })
+  save = await applySect(null, save.revision, {
+    type: 'begin', battle: { ...battle, snapshot: createBattle(TRIAL_SEED, getExpeditionDisciples(save), 'mountain') },
+  })
+  await reject(store)
+  await reject(apply)
+})

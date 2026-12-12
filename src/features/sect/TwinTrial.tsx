@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, Flame, RotateCcw, Shield, Swords } from 'lucide-react'
 import type { BattleState } from './combat'
+import { isAvailableTrialFormation, TRIAL_FORMATION_SLOTS, type Disciple, type TrialFormations, type TrialFormationSlot } from './model'
 import './twin-trial.css'
 
 const artRoot = import.meta.env.BASE_URL + 'sect/art/'
@@ -70,5 +71,41 @@ export function TwinTrialControls({ busy, onRetryTrial, onExitTrial }: {
     {onExitTrial && <button className="sect-button" type="button" disabled={busy} onClick={onExitTrial}>
       <ArrowLeft size={16} aria-hidden="true" /> 返回宗门
     </button>}
+  </div>
+}
+
+
+export interface TwinTrialFormationProps {
+  formations?: TrialFormations
+  roster: readonly Pick<Disciple, 'id' | 'name'>[]
+  onSave: (slot: TrialFormationSlot) => void
+  onApply: (slot: TrialFormationSlot) => void
+}
+
+export function TwinTrialFormations({ formations, roster, onSave, onApply, busy, deployed }: TwinTrialFormationProps & {
+  busy?: boolean
+  deployed: number
+}) {
+  return <div className="sect-twin-formations" role="group" aria-label="阵容方案">
+    <p>阵容方案 · 保存上阵弟子与石台，应用后可继续调整。</p>
+    {TRIAL_FORMATION_SLOTS.map(slot => {
+      const name = slot === 0 ? '方案一' : '方案二'
+      const formation = formations?.[slot]
+      const available = isAvailableTrialFormation(formation, roster)
+      return <div key={slot} className="sect-twin-formation" role="group" aria-label={name}>
+        <div>
+          <strong>{name}</strong>
+          <p aria-live="polite">{available
+            ? formation.map(({ discipleId, padId }) => `${roster.find(disciple => disciple.id === discipleId)?.name} · ${padId + 1}台`).join('、')
+            : formation ? '弟子已不在名册，可重新保存' : '未保存'}</p>
+        </div>
+        <div className="sect-twin-controls">
+          <button type="button" className="sect-button" aria-label={`${formation ? '覆盖' : '保存'}${name}`}
+            disabled={busy || deployed === 0} onClick={() => onSave(slot)}>{formation ? '覆盖' : '保存'}</button>
+          <button type="button" className="sect-button sect-button-gold" aria-label={`应用${name}`}
+            disabled={busy || !available} onClick={() => onApply(slot)}>应用</button>
+        </div>
+      </div>
+    })}
   </div>
 }

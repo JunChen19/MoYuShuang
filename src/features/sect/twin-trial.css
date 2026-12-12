@@ -55,3 +55,26 @@
   .sect-twin-entry > .sect-button { justify-self: start; }
   .sect-twin-controls > .sect-button { min-height: 42px; }
 }
+
+.sect-twin-formations {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sect-twin-formations > p { grid-column: 1 / -1; }
+.sect-twin-formation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #80704f;
+  border-radius: 7px;
+}
+.sect-twin-formation strong { font-size: .87rem; color: #ffe0a0; }
+.sect-twin-formation .sect-twin-controls { flex: 0 0 auto; }
+
+@media (max-width: 760px) {
+  .sect-twin-formations { grid-template-columns: minmax(0, 1fr); }
+}

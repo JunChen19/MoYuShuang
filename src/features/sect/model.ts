@@ -1,8 +1,9 @@
 import { getCampaignMaterials, getStage, isStageId } from './campaign.ts'
-import { battleArtifactDrop, changeProgression, isOwnedArtifact, isProgression, MAX_BUILDING_LEVEL, openingProgression } from './progression.ts'
+import { battleArtifactDrop, changeProgression, getExpeditionDisciples, getProgressionBonuses, isOwnedArtifact, isProgression, MAX_BUILDING_LEVEL, openingProgression } from './progression.ts'
 import type { ArtifactStats, OwnedArtifact, Progression, ProgressionAction } from './progression.ts'
-import { resetTwinTrial, type BattleState } from './combat.ts'
-import { isTwinTrialClear, TRIAL_SEED, TRIAL_STAGE_ID } from './twin-trial.ts'
+import { applyFormation, createBattle, resetTwinTrial, type BattleState } from './combat.ts'
+import { PADS } from './combat-data.ts'
+import { isTwinTrialClear, TRIAL_DEPLOY_LIMIT, TRIAL_SEED, TRIAL_STAGE_ID } from './twin-trial.ts'
 
 export type Role = 'sword' | 'mage' | 'body' | 'array' | 'talisman' | 'alchemist'
 export type Branch = 0 | 1
@@ -64,6 +65,11 @@ export interface BattleResult<T> {
   returned?: true
 }
 
+export const TRIAL_FORMATION_SLOTS = [0, 1] as const
+export type TrialFormationSlot = typeof TRIAL_FORMATION_SLOTS[number]
+export type TrialFormation = readonly { discipleId: string; padId: number }[]
+export type TrialFormations = readonly [TrialFormation | null, TrialFormation | null]
+
 export interface SectSave<T> extends Progression {
   version: typeof SAVE_VERSION
   revision: number
@@ -75,6 +81,7 @@ export interface SectSave<T> extends Progression {
   sunderUnlocked?: true
   lastTrialResult?: BattleResult<T>
   trialBattleIds?: readonly string[]
+  trialFormations?: TrialFormations
 }
 
 export type SectAction<T> =
@@ -84,6 +91,7 @@ export type SectAction<T> =
   | { type: 'breakthrough'; discipleId: string; branch?: Branch }
   | { type: 'configure'; discipleId: string; variant: Branch }
   | { type: 'configureTechnique'; discipleId: string; technique?: Technique }
+  | { type: 'saveTrialFormation' | 'applyTrialFormation'; battleId: string; slot: TrialFormationSlot }
   | { type: 'retryTrial'; battleId: string; nextBattleId: string }
   | { type: 'exitTrial'; battleId: string }
   | { type: 'begin'; battle: SavedBattle<T> }
@@ -143,6 +151,23 @@ function isDisciple(value: unknown): value is Disciple {
     && value.artifact === undefined
     && (value.technique === undefined || value.technique === 'sunder')
     && (value.variant === undefined || (value.realm >= 2 && isBranch(value.variant)))
+}
+
+function isTrialFormation(value: unknown): value is TrialFormation {
+  if (!Array.isArray(value) || value.length === 0 || value.length > TRIAL_DEPLOY_LIMIT) return false
+  const disciples = new Set<string>()
+  const pads = new Set<number>()
+  for (const place of value) {
+    if (!isRecord(place) || !isId(place.discipleId) || !isInteger(place.padId, 0) || !PADS[place.padId]
+      || disciples.has(place.discipleId) || pads.has(place.padId)) return false
+    disciples.add(place.discipleId)
+    pads.add(place.padId)
+  }
+  return true
+}
+
+export function isAvailableTrialFormation(formation: unknown, roster: readonly Pick<Disciple, 'id'>[]): formation is TrialFormation {
+  return isTrialFormation(formation) && formation.every(place => roster.some(disciple => disciple.id === place.discipleId))
 }
 
 function isTwinTrialSnapshot(value: unknown): value is BattleState {
@@ -234,6 +259,9 @@ function isSave<T>(value: unknown): value is SectSave<T> {
     || !isInteger(value.seats.length, FOUNDING_SEATS, MAX_SEATS)
     || !isBattleIdList(value.settledBattleIds)
     || (value.trialBattleIds !== undefined && (!isBattleIdList(value.trialBattleIds) || value.trialBattleIds.length > 2))
+    || (value.trialFormations !== undefined && (!Array.isArray(value.trialFormations)
+      || value.trialFormations.length !== TRIAL_FORMATION_SLOTS.length
+      || !value.trialFormations.every(formation => formation === null || isTrialFormation(formation))))
     || (value.sunderUnlocked !== undefined && value.sunderUnlocked !== true)) return false
   const { settledBattleIds, trialBattleIds } = value
   if (trialBattleIds?.some(id => settledBattleIds.includes(id))) return false
@@ -398,6 +426,31 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
         materials: save.materials - cost,
         seats: save.seats.map((entry) => entry === seat ? { ...entry, disciple: promoted } : entry),
       }
+    }
+    case 'saveTrialFormation':
+    case 'applyTrialFormation': {
+      const active = save.battle
+      const previous = active?.snapshot
+      if (!founded || !active || active.id !== action.battleId
+        || !isTwinTrialSnapshot(previous) || previous.phase !== 'prepare'
+        || !TRIAL_FORMATION_SLOTS.includes(action.slot)) return save
+      const disciples = getExpeditionDisciples(save)
+      const formations = save.trialFormations ?? [null, null]
+      if (action.type === 'saveTrialFormation') {
+        const formation = previous.units.flatMap(unit => unit.padId === null
+          ? [] : [{ discipleId: unit.disciple.id, padId: unit.padId }])
+        if (!isAvailableTrialFormation(formation, disciples)) return save
+        const trialFormations: TrialFormations = action.slot === 0
+          ? [formation, formations[1]] : [formations[0], formation]
+        return { ...save, trialFormations }
+      }
+      const formation = formations[action.slot]
+      if (!isAvailableTrialFormation(formation, disciples)) return save
+      const fresh = createBattle(TRIAL_SEED, disciples, TRIAL_STAGE_ID, getProgressionBonuses(save))
+      const formed = applyFormation(fresh, formation)
+      if (formed === fresh) return save
+      const snapshot = previous.speed === undefined ? formed : { ...formed, speed: previous.speed }
+      return { ...save, battle: { ...active, snapshot: snapshot as T } }
     }
     case 'retryTrial':
     case 'exitTrial': {
