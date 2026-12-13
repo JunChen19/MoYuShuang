@@ -31,8 +31,10 @@ function SectSession({ accountId }: { accountId: string | null }) {
   const trialFormations = trialId && battle?.phase === 'prepare' ? {
     formations: save.trialFormations,
     roster: save.seats.flatMap(seat => seat.disciple ? [seat.disciple] : []),
+    previous: save.lastTrialResult?.report,
     onSave: (slot: TrialFormationSlot) => perform({ type: 'saveTrialFormation', battleId: trialId, slot }),
     onApply: (slot: TrialFormationSlot) => perform({ type: 'applyTrialFormation', battleId: trialId, slot }),
+    onRestore: () => perform({ type: 'restoreTrialFormation', battleId: trialId }),
   } : undefined
   function begin(stageId: StageId) {
     if (!save) return

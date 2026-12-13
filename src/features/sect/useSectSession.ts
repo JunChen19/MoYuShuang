@@ -32,7 +32,7 @@ export function useSectSession(accountId: string | null) {
     const { save: next, accepted } = await applySectChange(accountId, previous.revision, action)
     saved.current = next
     if (active.current) setSave(next)
-    if (previous.battle?.id !== next.battle?.id || action.type === 'applyTrialFormation' || !accepted) {
+    if (previous.battle?.id !== next.battle?.id || action.type === 'applyTrialFormation' || action.type === 'restoreTrialFormation' || !accepted) {
       dirty.current = false
       showBattle(next.battle ? setPaused(next.battle.snapshot, true) : null)
     }

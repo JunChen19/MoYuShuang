@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, Flame, RotateCcw, Shield, Swords } from 'lucide-react'
 import type { BattleState } from './combat'
-import { isAvailableTrialFormation, TRIAL_FORMATION_SLOTS, type Disciple, type TrialFormations, type TrialFormationSlot } from './model'
+import { compareTrialFormations, getTrialOpeningFormation, isAvailableTrialFormation, TRIAL_FORMATION_SLOTS, type Disciple, type TrialFormations, type TrialFormationSlot } from './model'
+import { isTwinTrialClear } from './twin-trial'
 import './twin-trial.css'
 
 const artRoot = import.meta.env.BASE_URL + 'sect/art/'
@@ -78,8 +79,51 @@ export function TwinTrialControls({ busy, onRetryTrial, onExitTrial }: {
 export interface TwinTrialFormationProps {
   formations?: TrialFormations
   roster: readonly Pick<Disciple, 'id' | 'name'>[]
+  previous?: BattleState
   onSave: (slot: TrialFormationSlot) => void
   onApply: (slot: TrialFormationSlot) => void
+  onRestore: () => void
+}
+
+export function TwinTrialComparison({ previous, battle, roster, busy, onRestore }: {
+  previous: BattleState
+  battle: BattleState
+  roster: TwinTrialFormationProps['roster']
+  busy?: boolean
+  onRestore: () => void
+}) {
+  const rows = compareTrialFormations(previous, battle)
+  const changes = rows?.filter(row => row.previous !== row.current).length ?? 0
+  const available = isAvailableTrialFormation(getTrialOpeningFormation(previous), roster)
+  const previousNames = new Map(previous.units.map(unit => [unit.disciple.id, unit.disciple.name]))
+  const currentNames = new Map(battle.units.map(unit => [unit.disciple.id, unit.disciple.name]))
+
+  return <section className="sect-twin-comparison" aria-label="上次试炼对照">
+    <div className="sect-twin-comparison-heading">
+      <h3>上次试炼 · {isTwinTrialClear(previous) ? '通过' : '未通过'}</h3>
+      {rows && <button type="button" className="sect-button" disabled={busy || !available || changes === 0}
+        onClick={onRestore}><RotateCcw size={16} aria-hidden="true" /> 恢复上次布阵</button>}
+    </div>
+    <TwinTrialScores report={previous} />
+    {rows ? <>
+      <table>
+        <thead><tr><th scope="col">石台</th><th scope="col">上次开战</th><th scope="col">当前备战</th><th scope="col">变化</th></tr></thead>
+        <tbody>{rows.map(({ padId, previous, current }) => {
+          const change = previous === current ? '相同' : previous ? (current ? '换人' : '腾空') : '新增'
+          return <tr key={padId} data-changed={previous !== current}>
+            <th scope="row">{padId + 1} 台</th>
+            <td>{previous ? previousNames.get(previous) || '弟子记录缺失' : '空'}</td>
+            <td>{current ? currentNames.get(current) || '弟子记录缺失' : '空'}</td>
+            <td>{change}</td>
+          </tr>
+        })}</tbody>
+      </table>
+      <p aria-live="polite">{changes ? `${changes} 个石台的驻守有变动。` : '当前上阵弟子和石台与上次相同。'}</p>
+      {available
+        ? <p>恢复布阵使用当前养成与装备。战斗成绩也受养成、装备和战术设置影响。</p>
+        : <p>上次上阵的弟子已不全在当前名册，无法恢复布阵。</p>}
+    </> : <p>上次没有可用的开战阵位记录，无法对比布阵。</p>}
+  </section>
 }
 
 export function TwinTrialFormations({ formations, roster, onSave, onApply, busy, deployed }: TwinTrialFormationProps & {

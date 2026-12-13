@@ -92,6 +92,7 @@ export type SectAction<T> =
   | { type: 'configure'; discipleId: string; variant: Branch }
   | { type: 'configureTechnique'; discipleId: string; technique?: Technique }
   | { type: 'saveTrialFormation' | 'applyTrialFormation'; battleId: string; slot: TrialFormationSlot }
+  | { type: 'restoreTrialFormation'; battleId: string }
   | { type: 'retryTrial'; battleId: string; nextBattleId: string }
   | { type: 'exitTrial'; battleId: string }
   | { type: 'begin'; battle: SavedBattle<T> }
@@ -168,6 +169,26 @@ function isTrialFormation(value: unknown): value is TrialFormation {
 
 export function isAvailableTrialFormation(formation: unknown, roster: readonly Pick<Disciple, 'id'>[]): formation is TrialFormation {
   return isTrialFormation(formation) && formation.every(place => roster.some(disciple => disciple.id === place.discipleId))
+}
+
+export function getTrialOpeningFormation(report: BattleState | undefined): TrialFormation | undefined {
+  return isTrialFormation(report?.trialFormation) ? report.trialFormation : undefined
+}
+
+function getDeployedFormation(battle: BattleState): TrialFormation {
+  return battle.units.flatMap(unit => unit.padId === null || unit.hp <= 0
+    ? [] : [{ discipleId: unit.disciple.id, padId: unit.padId }])
+}
+
+export function compareTrialFormations(report: BattleState, current: BattleState) {
+  const opening = getTrialOpeningFormation(report)
+  if (!opening) return undefined
+  const previousByPad = new Map(opening.map(place => [place.padId, place.discipleId]))
+  const currentByPad = new Map(getDeployedFormation(current).map(place => [place.padId, place.discipleId]))
+  const pads = new Set([...previousByPad.keys(), ...currentByPad.keys()])
+  return [...pads].sort((first, second) => first - second).map(padId => ({
+    padId, previous: previousByPad.get(padId), current: currentByPad.get(padId),
+  }))
 }
 
 function isTwinTrialSnapshot(value: unknown): value is BattleState {
@@ -428,23 +449,26 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
       }
     }
     case 'saveTrialFormation':
-    case 'applyTrialFormation': {
+    case 'applyTrialFormation':
+    case 'restoreTrialFormation': {
       const active = save.battle
       const previous = active?.snapshot
       if (!founded || !active || active.id !== action.battleId
-        || !isTwinTrialSnapshot(previous) || previous.phase !== 'prepare'
-        || !TRIAL_FORMATION_SLOTS.includes(action.slot)) return save
+        || !isTwinTrialSnapshot(previous) || previous.phase !== 'prepare') return save
+      if (action.type !== 'restoreTrialFormation' && !TRIAL_FORMATION_SLOTS.includes(action.slot)) return save
       const disciples = getExpeditionDisciples(save)
       const formations = save.trialFormations ?? [null, null]
       if (action.type === 'saveTrialFormation') {
-        const formation = previous.units.flatMap(unit => unit.padId === null
-          ? [] : [{ discipleId: unit.disciple.id, padId: unit.padId }])
+        const formation = getDeployedFormation(previous)
         if (!isAvailableTrialFormation(formation, disciples)) return save
         const trialFormations: TrialFormations = action.slot === 0
           ? [formation, formations[1]] : [formations[0], formation]
         return { ...save, trialFormations }
       }
-      const formation = formations[action.slot]
+      const report = save.lastTrialResult?.report
+      const formation = action.type === 'restoreTrialFormation'
+        ? getTrialOpeningFormation(isTwinTrialSnapshot(report) ? report : undefined)
+        : formations[action.slot]
       if (!isAvailableTrialFormation(formation, disciples)) return save
       const fresh = createBattle(TRIAL_SEED, disciples, TRIAL_STAGE_ID, getProgressionBonuses(save))
       const formed = applyFormation(fresh, formation)

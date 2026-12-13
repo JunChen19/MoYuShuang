@@ -75,6 +75,22 @@
 .sect-twin-formation strong { font-size: .87rem; color: #ffe0a0; }
 .sect-twin-formation .sect-twin-controls { flex: 0 0 auto; }
 
+.sect-twin-comparison {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #80704f;
+  border-radius: 7px;
+}
+.sect-twin-comparison-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.sect-twin-comparison-heading h3 { margin: 0; font-size: 1rem; color: #ffe0a0; }
+.sect-twin-comparison table { width: 100%; border-collapse: collapse; font-size: .84rem; text-align: left; }
+.sect-twin-comparison th, .sect-twin-comparison td { padding: 4px 6px; border-bottom: 1px solid #80704f; overflow-wrap: anywhere; }
+.sect-twin-comparison tr[data-changed="true"] { background: #443829; }
+.sect-twin-comparison tr[data-changed="true"] td:last-child { color: #ffe0a0; }
+
 @media (max-width: 760px) {
   .sect-twin-formations { grid-template-columns: minmax(0, 1fr); }
 }

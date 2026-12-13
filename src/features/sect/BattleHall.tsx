@@ -18,7 +18,7 @@ import { StoneWorkshop } from './StoneWorkshop'
 import { DisciplePortrait } from './DisciplePortrait'
 import { VARIANT_EFFECTS } from './SectHall'
 import { TRIAL_DEPLOY_LIMIT, TRIAL_STAGE_ID } from './twin-trial'
-import { TwinTrialControls, TwinTrialFormations, TwinTrialScores, type TwinTrialFormationProps } from './TwinTrial'
+import { TwinTrialComparison, TwinTrialControls, TwinTrialFormations, TwinTrialScores, type TwinTrialFormationProps } from './TwinTrial'
 
 const legacyEffects = {
   sword: '破除一敌护盾并造成 150 点伤害',
@@ -308,6 +308,13 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
         selectUnit(null)
         trialFormations.onApply(slot)
       }} />}
+      {preparing && trialFormations?.previous && <TwinTrialComparison previous={trialFormations.previous}
+        battle={battle} roster={trialFormations.roster} busy={busy} onRestore={() => {
+          setUnitId(null)
+          setPad(null)
+          selectUnit(null)
+          trialFormations.onRestore()
+        }} />}
       {!preparing && <TwinTrialScores report={battle} />}
     </section>}
     {waitingForChoice && <AugmentDraft state={battle} onChoose={offer => onChange(state => chooseAugment(state, offer))} />}

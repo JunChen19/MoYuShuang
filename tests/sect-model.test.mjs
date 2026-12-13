@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { applySect, applySectChange, battleMaterials, loadSect, sectStorageKey } from '../src/features/sect/model.ts'
+import { applySect, applySectChange, battleMaterials, compareTrialFormations, loadSect, sectStorageKey } from '../src/features/sect/model.ts'
 import { applyFormation, createBattle, startWave } from '../src/features/sect/combat.ts'
 import { TRIAL_SEED, TRIAL_STAGE_ID } from '../src/features/sect/twin-trial.ts'
 
@@ -349,6 +349,67 @@ function trialBattle(save, id) {
     snapshot: createBattle(TRIAL_SEED, getExpeditionDisciples(save), TRIAL_STAGE_ID),
   }
 }
+
+test('trial comparison uses opening pads after a casualty and restores atomically using current equipment', async () => {
+  let save = await found()
+  const [first, second, third] = getExpeditionDisciples(save).map(disciple => disciple.id)
+  const opening = [{ discipleId: first, padId: 8 }, { discipleId: second, padId: 1 }]
+  const change = async action => {
+    const result = await applySectChange(null, save.revision, action)
+    assert.equal(result.accepted, true)
+    save = result.save
+  }
+  const original = trialBattle(save, 'previous-trial')
+  await change({ type: 'begin', battle: original })
+  const started = startWave(applyFormation(original.snapshot, opening))
+  const report = {
+    ...started, phase: 'won', completedWaves: 1,
+    units: started.units.map(unit => unit.disciple.id === first ? { ...unit, padId: null, hp: 0 } : unit),
+  }
+  await change({ type: 'snapshot', battleId: original.id, snapshot: report })
+  await change({ type: 'exitTrial', battleId: original.id })
+  await change({ type: 'configureTechnique', discipleId: first, technique: 'sunder' })
+
+  const attempt = trialBattle(save, 'next-trial')
+  const moved = [{ discipleId: second, padId: 3 }, { discipleId: third, padId: 8 }]
+  const current = { ...applyFormation(attempt.snapshot, moved), speed: 3 }
+  await change({ type: 'begin', battle: { ...attempt, snapshot: current } })
+  assert.deepEqual(compareTrialFormations(save.lastTrialResult.report, current), [
+    { padId: 1, previous: second, current: undefined },
+    { padId: 3, previous: undefined, current: second },
+    { padId: 8, previous: first, current: third },
+  ])
+  const restore = { type: 'restoreTrialFormation', battleId: attempt.id }
+  const lastTrialResult = save.lastTrialResult
+  await change(restore)
+  const restored = save.battle.snapshot
+  assert.deepEqual(restored.units.map(unit => unit.padId), [8, 1, null])
+  assert.equal(restored.units[0].disciple.technique, 'sunder')
+  assert.equal(restored.units[0].hp, restored.units[0].maxHp)
+  assert.equal(restored.speed, 3)
+  assert.deepEqual(save.lastTrialResult, lastTrialResult)
+  assert.equal(save.materials, 0)
+  assert.equal(save.trialFormations, undefined)
+
+  for (const trialFormation of [
+    undefined,
+    [{ discipleId: 'removed-from-roster', padId: 1 }],
+    [{ discipleId: first, padId: 1 }, { discipleId: second, padId: 1 }],
+    [...opening, { discipleId: third, padId: 3 }, { discipleId: 'fourth', padId: 5 }],
+  ]) {
+    const prior = { ...report, trialFormation }
+    const altered = { ...save, lastTrialResult: { ...lastTrialResult, report: prior } }
+    entries.set(sectStorageKey(), JSON.stringify(altered))
+    const before = await loadSect()
+    const result = await applySectChange(null, before.revision, restore)
+    assert.equal(result.accepted, false)
+    assert.deepEqual(result.save, before)
+    if (trialFormation === undefined) assert.equal(compareTrialFormations(prior, current), undefined)
+  }
+  entries.set(sectStorageKey(), JSON.stringify(save))
+  await change({ type: 'snapshot', battleId: attempt.id, snapshot: startWave(restored) })
+  assert.equal((await applySectChange(null, save.revision, restore)).accepted, false)
+})
 
 async function saveTrialFinish(save, leaks = []) {
   const report = { ...save.battle.snapshot, phase: 'won', completedWaves: 1, leaks }
