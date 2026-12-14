@@ -8,7 +8,6 @@ import Stories from '../features/stories/StoriesPage'
 import Rankings from '../features/rankings/RankingsPage'
 
 const Sect = lazy(() => import('../features/sect/SectPage'))
-const Cat = lazy(() => import('../features/cat/CatPage'))
 const Carpet = lazy(() => import('../features/carpet/CarpetPage'))
 const DeepSea = lazy(() => import('../features/deep-sea/DeepSeaPage'))
 const Fishing = lazy(() => import('../features/fishing/FishingPage'))
@@ -33,7 +32,6 @@ export function App() {
           <Route path="deep-sea" element={<DeepSea />} />
           <Route path="sect" element={<Sect />} />
           <Route path="carpet" element={<Carpet />} />
-          <Route path="cat" element={<Cat />} />
           <Route path="screw-sort" element={<ScrewSort />} />
         </Route>
         <Route path="game-time" element={<Game />} />

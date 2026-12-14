@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { Fish, Grid2X2, Compass, Brush, Wrench, Mountain, Cat } from 'lucide-react'
+import { Fish, Grid2X2, Compass, Brush, Wrench, Mountain } from 'lucide-react'
 import './games.css'
 
 export function GameTabs() {
@@ -11,7 +11,6 @@ export function GameTabs() {
       <NavLink to="/games/carpet"><Brush size={18} />地毯清洗</NavLink>
       <NavLink to="/games/screw-sort"><Wrench size={17} />拧螺丝</NavLink>
       <NavLink to="/games/sect"><Mountain size={18} />山门守阵</NavLink>
-      <NavLink to="/games/cat"><Cat size={18} />数字猫咪</NavLink>
     </nav>
     <Outlet />
   </>
