@@ -1,8 +1,8 @@
 import { getCampaignMaterials, getStage, isStageId } from './campaign.ts'
 import { battleArtifactDrop, changeProgression, getExpeditionDisciples, getProgressionBonuses, isOwnedArtifact, isProgression, MAX_BUILDING_LEVEL, openingProgression } from './progression.ts'
 import type { ArtifactStats, OwnedArtifact, Progression, ProgressionAction } from './progression.ts'
-import { applyFormation, createBattle, resetTwinTrial, type BattleState } from './combat.ts'
-import { PADS } from './combat-data.ts'
+import { applyFormation, configureUnit, createBattle, resetTwinTrial, type BattleState, type UnitConfig } from './combat.ts'
+import { CELLS, PADS } from './combat-data.ts'
 import { isTwinTrialClear, TRIAL_DEPLOY_LIMIT, TRIAL_SEED, TRIAL_STAGE_ID } from './twin-trial.ts'
 
 export type Role = 'sword' | 'mage' | 'body' | 'array' | 'talisman' | 'alchemist'
@@ -67,7 +67,7 @@ export interface BattleResult<T> {
 
 export const TRIAL_FORMATION_SLOTS = [0, 1] as const
 export type TrialFormationSlot = typeof TRIAL_FORMATION_SLOTS[number]
-export type TrialFormation = readonly { discipleId: string; padId: number }[]
+export type TrialFormation = readonly { discipleId: string; padId: number; config?: UnitConfig }[]
 export type TrialFormations = readonly [TrialFormation | null, TrialFormation | null]
 
 export interface SectSave<T> extends Progression {
@@ -154,13 +154,21 @@ function isDisciple(value: unknown): value is Disciple {
     && (value.variant === undefined || (value.realm >= 2 && isBranch(value.variant)))
 }
 
+function isTrialConfig(value: unknown): value is UnitConfig {
+  return isRecord(value) && Object.keys(value).every(key => ['variant', 'eliteOnly', 'tonic', 'targetCell'].includes(key))
+    && isBranch(value.variant) && typeof value.eliteOnly === 'boolean'
+    && (value.tonic === 'rescue' || value.tonic === 'haste')
+    && (value.targetCell === null || isInteger(value.targetCell, 0, CELLS.length - 1))
+}
+
 function isTrialFormation(value: unknown): value is TrialFormation {
   if (!Array.isArray(value) || value.length === 0 || value.length > TRIAL_DEPLOY_LIMIT) return false
   const disciples = new Set<string>()
   const pads = new Set<number>()
   for (const place of value) {
     if (!isRecord(place) || !isId(place.discipleId) || !isInteger(place.padId, 0) || !PADS[place.padId]
-      || disciples.has(place.discipleId) || pads.has(place.padId)) return false
+      || disciples.has(place.discipleId) || pads.has(place.padId)
+      || (place.config !== undefined && !isTrialConfig(place.config))) return false
     disciples.add(place.discipleId)
     pads.add(place.padId)
   }
@@ -459,7 +467,10 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
       const disciples = getExpeditionDisciples(save)
       const formations = save.trialFormations ?? [null, null]
       if (action.type === 'saveTrialFormation') {
-        const formation = getDeployedFormation(previous)
+        const formation = getDeployedFormation(previous).map(place => {
+          const config = previous.units.find(unit => unit.disciple.id === place.discipleId)!.config
+          return { ...place, config: { variant: config.variant, eliteOnly: config.eliteOnly, tonic: config.tonic, targetCell: config.targetCell } }
+        })
         if (!isAvailableTrialFormation(formation, disciples)) return save
         const trialFormations: TrialFormations = action.slot === 0
           ? [formation, formations[1]] : [formations[0], formation]
@@ -471,8 +482,11 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
         : formations[action.slot]
       if (!isAvailableTrialFormation(formation, disciples)) return save
       const fresh = createBattle(TRIAL_SEED, disciples, TRIAL_STAGE_ID, getProgressionBonuses(save))
-      const formed = applyFormation(fresh, formation)
+      let formed = applyFormation(fresh, formation)
       if (formed === fresh) return save
+      for (const place of formation) {
+        if (place.config) formed = configureUnit(formed, place.discipleId, place.config)
+      }
       const snapshot = previous.speed === undefined ? formed : { ...formed, speed: previous.speed }
       return { ...save, battle: { ...active, snapshot: snapshot as T } }
     }

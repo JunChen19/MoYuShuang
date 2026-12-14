@@ -131,14 +131,14 @@ export function TwinTrialFormations({ formations, roster, onSave, onApply, busy,
   deployed: number
 }) {
   return <div className="sect-twin-formations" role="group" aria-label="阵容方案">
-    <p>阵容方案 · 保存上阵弟子与石台，应用后可继续调整。</p>
+    <p>阵容方案 · 保存弟子、石台与战术，应用后可继续调整。当前养成、装备及招式保留；战术按当前职业、境界与石台校验，不可用项恢复默认。</p>
     {TRIAL_FORMATION_SLOTS.map(slot => {
       const name = slot === 0 ? '方案一' : '方案二'
       const formation = formations?.[slot]
       const available = isAvailableTrialFormation(formation, roster)
       return <div key={slot} className="sect-twin-formation" role="group" aria-label={name}>
         <div>
-          <strong>{name}</strong>
+          <strong>{name}{formation && (formation.every(place => place.config) ? ' · 含战术' : ' · 仅阵位')}</strong>
           <p aria-live="polite">{available
             ? formation.map(({ discipleId, padId }) => `${roster.find(disciple => disciple.id === discipleId)?.name} · ${padId + 1}台`).join('、')
             : formation ? '弟子已不在名册，可重新保存' : '未保存'}</p>

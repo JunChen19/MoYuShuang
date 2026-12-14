@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { applySect, applySectChange, battleMaterials, compareTrialFormations, loadSect, sectStorageKey } from '../src/features/sect/model.ts'
-import { applyFormation, createBattle, startWave } from '../src/features/sect/combat.ts'
+import { applyFormation, configureUnit, createBattle, startWave } from '../src/features/sect/combat.ts'
 import { TRIAL_SEED, TRIAL_STAGE_ID } from '../src/features/sect/twin-trial.ts'
 
 import {
@@ -554,6 +554,7 @@ test('two trial formations persist independently and apply with the current rost
   const pads = () => save.battle.snapshot.units.map(unit => unit.padId)
   const one = [{ discipleId: first, padId: 1 }, { discipleId: third, padId: 8 }]
   const two = [{ discipleId: second, padId: 1 }]
+  const withConfig = lineup => lineup.map(place => ({ ...place, config: { variant: 0, eliteOnly: false, tonic: 'rescue', targetCell: null } }))
   assert.equal(save.trialFormations, undefined)
   await change({ type: 'begin', battle: trialBattle(save, 'original') })
   const fresh = save.battle.snapshot
@@ -562,7 +563,7 @@ test('two trial formations persist independently and apply with the current rost
   await snapshot(applyFormation(fresh, two))
   await store(1)
   save = await loadSect(account)
-  assert.deepEqual(save.trialFormations, [one, two])
+  assert.deepEqual(save.trialFormations, [withConfig(one), withConfig(two)])
   const staleRevision = save.revision
   await apply(0)
   assert.deepEqual(pads(), [1, null, 8])
@@ -573,7 +574,7 @@ test('two trial formations persist independently and apply with the current rost
   assert.deepEqual(pads(), [null, 1, null])
   await snapshot({ ...startWave(save.battle.snapshot), phase: 'won', completedWaves: 1 })
   await change({ type: 'exitTrial', battleId: save.battle.id })
-  assert.deepEqual((await loadSect(account)).trialFormations, [one, two])
+  assert.deepEqual((await loadSect(account)).trialFormations, [withConfig(one), withConfig(two)])
   assert.equal((await loadSect('another-account')).trialFormations, undefined)
   assert.equal((await loadSect()).trialFormations, undefined)
 
@@ -604,7 +605,7 @@ test('two trial formations persist independently and apply with the current rost
     { seats, artifacts, lastTrialResult, materials })
 
   await store(1)
-  assert.deepEqual((await loadSect(account)).trialFormations, [one, one])
+  assert.deepEqual((await loadSect(account)).trialFormations, [withConfig(one), withConfig(one)])
 })
 
 test('trial formation actions reject empty, stale, oversized or conflicting lineups and operations outside preparation', async () => {
@@ -661,4 +662,65 @@ test('trial formation actions reject empty, stale, oversized or conflicting line
   })
   await reject(store)
   await reject(apply)
+})
+
+
+test('trial tactics roundtrip validates against current roles, realm and pad without changing progression', async () => {
+  const account = 'trial-tactics'
+  let save = await found(account)
+  const change = async action => {
+    const result = await applySectChange(account, save.revision, action)
+    assert.equal(result.accepted, true)
+    save = result.save
+  }
+  // Use three current disciples as body, talisman and alchemist; realm three permits variants.
+  save = { ...save, seats: save.seats.map((seat, index) => ({ ...seat, disciple: {
+    ...seat.disciple, role: ['body', 'talisman', 'alchemist'][index], realm: 3,
+  } })) }
+  entries.set(sectStorageKey(account), JSON.stringify(save))
+  await change({ type: 'begin', battle: trialBattle(save, 'tactics') })
+  const ids = getExpeditionDisciples(save).map(d => d.id)
+  let battle = applyFormation(save.battle.snapshot, ids.map((discipleId, i) => ({ discipleId, padId: [1, 8, 10][i] })))
+  battle = configureUnit(battle, ids[0], { variant: 1, targetCell: 2 })
+  battle = configureUnit(battle, ids[1], { variant: 1, eliteOnly: true, targetCell: 10 })
+  battle = configureUnit(battle, ids[2], { variant: 1, tonic: 'haste' })
+  await change({ type: 'snapshot', battleId: save.battle.id, snapshot: battle })
+  await change({ type: 'saveTrialFormation', battleId: save.battle.id, slot: 0 })
+  save = await loadSect(account)
+  const recorded = battle.units.map(unit => unit.config)
+  const { seats, materials, artifacts } = save
+  await change({ type: 'applyTrialFormation', battleId: save.battle.id, slot: 0 })
+  assert.deepEqual(save.battle.snapshot.units.map(unit => unit.config), recorded)
+  assert.deepEqual({ seats: save.seats, materials: save.materials, artifacts: save.artifacts }, { seats, materials, artifacts })
+  // A valid old slot still restores positions with fresh default tactics.
+  save = { ...save, trialFormations: [save.trialFormations[0], [{ discipleId: ids[0], padId: 8 }]] }
+  entries.set(sectStorageKey(account), JSON.stringify(save))
+  await change({ type: 'applyTrialFormation', battleId: save.battle.id, slot: 1 })
+  assert.equal(save.battle.snapshot.units[0].padId, 8)
+  assert.deepEqual(save.battle.snapshot.units[0].config, { variant: 0, eliteOnly: false, tonic: 'rescue', targetCell: null })
+  // Stale semantic settings are safe data, but cannot cross current role/realm/range rules.
+  save = { ...save, seats: save.seats.map((seat, index) => ({ ...seat, disciple: { ...seat.disciple,
+    role: index === 1 ? 'sword' : seat.disciple.role, realm: 0,
+  } })), trialFormations: [save.trialFormations[0].map(place => ({ ...place, config: { ...place.config, targetCell: 14 } })), save.trialFormations[1]] }
+  entries.set(sectStorageKey(account), JSON.stringify(save))
+  await change({ type: 'applyTrialFormation', battleId: save.battle.id, slot: 0 })
+  assert.equal(save.battle.snapshot.units[0].config.variant, 0)
+  assert.equal(save.battle.snapshot.units[0].config.targetCell, null)
+  assert.equal(save.battle.snapshot.units[1].config.eliteOnly, false)
+  assert.equal(save.battle.snapshot.units[2].config.tonic, 'haste')
+})
+
+test('malformed saved tactics are isolated without rewriting storage', async () => {
+  const save = await found()
+  const id = getExpeditionDisciples(save)[0].id
+  const base = { variant: 0, eliteOnly: false, tonic: 'rescue', targetCell: null }
+  for (const config of [null, {}, { ...base, variant: 2 }, { ...base, eliteOnly: 1 },
+    { ...base, tonic: 'invalid' }, { ...base, targetCell: 15 }, { ...base, targetCell: -1 },
+    { ...base, targetCell: 1.5 }, { ...base, technique: 'sunder' }]) {
+    const bytes = JSON.stringify({ ...save, trialFormations: [[{ discipleId: id, padId: 1, config }], null] })
+    entries.set(sectStorageKey(), bytes)
+    await assert.rejects(loadSect())
+    await assert.rejects(applySect(null, save.revision, { type: 'begin', battle: trialBattle(save, 'invalid') }))
+    assert.equal(entries.get(sectStorageKey()), bytes)
+  }
 })
