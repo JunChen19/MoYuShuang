@@ -1,0 +1,17 @@
+{
+  "revision": 1,
+  "source": "Owner-supplied six cat photographs; original mesh and groom built in Blender",
+  "weight_kg": 4.5,
+  "dimensions": "estimated; no calibrated measurements",
+  "pose": "seated",
+  "triangles": 187577,
+  "bytes": 8994120,
+  "sha256": "2577be57529f9182f8963bbff69aeab215f3d6ad1db5ffdeec29920b507a3538",
+  "animations": 0,
+  "scene_count": 1,
+  "limitations": [
+    "Reference-based approximation, not a calibrated 1:1 scan",
+    "Ribbon fur approximation for mobile WebGL",
+    "No deformable skeleton or animal action clips in this revision"
+  ]
+}
