@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { applySect, applySectChange, battleMaterials, compareTrialFormations, loadSect, sectStorageKey } from '../src/features/sect/model.ts'
+import { applySect, applySectChange, battleMaterials, resolveTrialFormation, compareTrialFormations, loadSect, sectStorageKey } from '../src/features/sect/model.ts'
 import { applyFormation, configureUnit, createBattle, startWave } from '../src/features/sect/combat.ts'
 import { TRIAL_SEED, TRIAL_STAGE_ID } from '../src/features/sect/twin-trial.ts'
 
@@ -723,4 +723,24 @@ test('malformed saved tactics are isolated without rewriting storage', async () 
     await assert.rejects(applySect(null, save.revision, { type: 'begin', battle: trialBattle(save, 'invalid') }))
     assert.equal(entries.get(sectStorageKey()), bytes)
   }
+})
+
+
+test('trial resolution starts from current defaults independent of current tactics and restores only legal saved fields', () => {
+  const disciples = [
+    { id: 'body', name: '体修', role: 'body', realm: 0, branch: 0, variant: 0 },
+    { id: 'pill', name: '丹师', role: 'alchemist', realm: 3, branch: 0, variant: 0 },
+  ]
+  const formation = [
+    { discipleId: 'body', padId: 0, config: { variant: 1, eliteOnly: true, tonic: 'haste', targetCell: 14 } },
+    { discipleId: 'pill', padId: 1, config: { variant: 1, eliteOnly: true, tonic: 'haste', targetCell: 14 } },
+  ]
+  const { defaults, battle } = resolveTrialFormation(disciples, formation)
+  assert.deepEqual(defaults.units.map(u => u.padId), [0, 1])
+  assert.equal(defaults.units[1].config.tonic, 'rescue')
+  assert.deepEqual(battle.units[0].config, defaults.units[0].config)
+  assert.equal(battle.units[1].config.variant, 1)
+  assert.equal(battle.units[1].config.tonic, 'haste')
+  assert.equal(battle.units[1].config.targetCell, null)
+  assert.deepEqual(resolveTrialFormation(disciples, formation.map(({ config, ...place }) => place)).battle, defaults)
 })

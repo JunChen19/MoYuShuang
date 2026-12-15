@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Flame, RotateCcw, Shield, Swords } from 'lucide-react'
 import type { BattleState } from './combat'
-import { compareTrialFormations, getTrialOpeningFormation, isAvailableTrialFormation, TRIAL_FORMATION_SLOTS, type Disciple, type TrialFormations, type TrialFormationSlot } from './model'
+import { resolveTrialFormation, compareTrialFormations, getTrialOpeningFormation, isAvailableTrialFormation, TRIAL_FORMATION_SLOTS, type Disciple, type TrialFormations, type TrialFormationSlot } from './model'
 import { isTwinTrialClear } from './twin-trial'
 import './twin-trial.css'
 
@@ -126,9 +126,10 @@ export function TwinTrialComparison({ previous, battle, roster, busy, onRestore 
   </section>
 }
 
-export function TwinTrialFormations({ formations, roster, onSave, onApply, busy, deployed }: TwinTrialFormationProps & {
+export function TwinTrialFormations({ formations, roster, onSave, onApply, busy, deployed, battle }: TwinTrialFormationProps & {
   busy?: boolean
   deployed: number
+  battle: BattleState
 }) {
   return <div className="sect-twin-formations" role="group" aria-label="阵容方案">
     <p>阵容方案 · 保存弟子、石台与战术，应用后可继续调整。当前养成、装备及招式保留；战术按当前职业、境界与石台校验，不可用项恢复默认。</p>
@@ -136,6 +137,7 @@ export function TwinTrialFormations({ formations, roster, onSave, onApply, busy,
       const name = slot === 0 ? '方案一' : '方案二'
       const formation = formations?.[slot]
       const available = isAvailableTrialFormation(formation, roster)
+      const { defaults, battle: preview } = resolveTrialFormation(battle.units.map(unit => unit.disciple), formation ?? [], battle.bonuses)
       return <div key={slot} className="sect-twin-formation" role="group" aria-label={name}>
         <div>
           <strong>{name}{formation && (formation.every(place => place.config) ? ' · 含战术' : ' · 仅阵位')}</strong>
@@ -143,6 +145,23 @@ export function TwinTrialFormations({ formations, roster, onSave, onApply, busy,
             ? formation.map(({ discipleId, padId }) => `${roster.find(disciple => disciple.id === discipleId)?.name} · ${padId + 1}台`).join('、')
             : formation ? '弟子已不在名册，可重新保存' : '未保存'}</p>
         </div>
+        {formation && <details className="sect-trial-details"><summary>{name}详情</summary>
+          {formation.map(place => {
+            const unit = defaults.units.find(unit => unit.disciple.id === place.discipleId)
+            const applied = preview.units.find(unit => unit.disciple.id === place.discipleId)
+            const config = place.config
+            const role = unit?.disciple.role
+            const entries = config ? [
+              ['variant', '功法', config.variant ? '进阶变式' : '原式'],
+              ...(role === 'talisman' ? [['eliteOnly', '精英优先', config.eliteOnly ? '开启' : '关闭']] : []),
+              ...(role === 'alchemist' ? [['tonic', '丹师模式', config.tonic === 'haste' ? '开战提速' : '低血救急']] : []),
+              ...(role === 'body' || role === 'talisman' ? [['targetCell', '指定格', config.targetCell === null ? '自动选择' : `${config.targetCell + 1}格`]] : []),
+            ] : []
+            return <p key={place.discipleId}><strong>{roster.find(d => d.id === place.discipleId)?.name ?? '弟子已不在名册'} · {place.padId + 1}台</strong><br />
+              {config ? entries.map(([key, label, value]) => <span key={key} style={{ display: 'block' }}>{label}：{value}{applied && config[key as keyof typeof config] !== applied.config[key as keyof typeof config] ? '（当前条件不可用，应用时使用当前默认）' : ''}</span>) : '仅阵位 · 未保存战术'}
+            </p>
+          })}
+        </details>}
         <div className="sect-twin-controls">
           <button type="button" className="sect-button" aria-label={`${formation ? '覆盖' : '保存'}${name}`}
             disabled={busy || deployed === 0} onClick={() => onSave(slot)}>{formation ? '覆盖' : '保存'}</button>

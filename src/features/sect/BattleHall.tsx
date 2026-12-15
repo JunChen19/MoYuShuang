@@ -302,7 +302,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
         <p>{preparing ? '北路破盾、南路清群。全宗任选三人，部署和换位免费。' : '歼灭北、南两路敌人，保持零漏防。'}</p>
       </div>
       <TwinTrialControls busy={busy} onRetryTrial={onRetryTrial} onExitTrial={onExitTrial} />
-      {preparing && trialFormations && <TwinTrialFormations {...trialFormations} busy={busy} deployed={deployed} onApply={slot => {
+      {preparing && trialFormations && <TwinTrialFormations {...trialFormations} battle={battle} busy={busy} deployed={deployed} onApply={slot => {
         setUnitId(null)
         setPad(null)
         selectUnit(null)

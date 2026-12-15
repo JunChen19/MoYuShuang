@@ -179,6 +179,17 @@ export function isAvailableTrialFormation(formation: unknown, roster: readonly P
   return isTrialFormation(formation) && formation.every(place => roster.some(disciple => disciple.id === place.discipleId))
 }
 
+/** Rebuild a saved lineup from current disciples; shared by application and preview. */
+export function resolveTrialFormation(disciples: readonly Disciple[], formation: TrialFormation, bonuses?: BattleState['bonuses']) {
+  const fresh = createBattle(TRIAL_SEED, disciples, TRIAL_STAGE_ID, bonuses)
+  const defaults = applyFormation(fresh, formation)
+  let battle = defaults
+  for (const place of formation) {
+    if (place.config) battle = configureUnit(battle, place.discipleId, place.config)
+  }
+  return { defaults, battle }
+}
+
 export function getTrialOpeningFormation(report: BattleState | undefined): TrialFormation | undefined {
   return isTrialFormation(report?.trialFormation) ? report.trialFormation : undefined
 }
@@ -481,12 +492,7 @@ function changeSect<T>(save: SectSave<T>, action: SectAction<T>): SectSave<T> {
         ? getTrialOpeningFormation(isTwinTrialSnapshot(report) ? report : undefined)
         : formations[action.slot]
       if (!isAvailableTrialFormation(formation, disciples)) return save
-      const fresh = createBattle(TRIAL_SEED, disciples, TRIAL_STAGE_ID, getProgressionBonuses(save))
-      let formed = applyFormation(fresh, formation)
-      if (formed === fresh) return save
-      for (const place of formation) {
-        if (place.config) formed = configureUnit(formed, place.discipleId, place.config)
-      }
+      const { battle: formed } = resolveTrialFormation(disciples, formation, getProgressionBonuses(save))
       const snapshot = previous.speed === undefined ? formed : { ...formed, speed: previous.speed }
       return { ...save, battle: { ...active, snapshot: snapshot as T } }
     }
