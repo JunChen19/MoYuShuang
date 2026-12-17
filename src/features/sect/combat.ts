@@ -154,7 +154,7 @@ export interface BattleEnemy {
 }
 
 interface Log { wave: number; tick: number; text: string }
-interface Leak { wave: number; lane: Lane; kind: EnemyKind; damage: number }
+interface Leak { wave: number; lane: Lane; kind: EnemyKind; damage: number; elapsedTicks?: number }
 interface Fallen { wave: number; discipleId: string; name: string }
 interface Spawn {
   tick: number;
@@ -670,7 +670,7 @@ function moveEnemies(state: BattleState, frostMovement: number) {
     const gateHit = ENEMY_STATS[enemy.kind].gate;
     const damage = state.stageId === TRIAL_STAGE_ID ? Math.min(state.gate, gateHit) : gateHit;
     state.gate = Math.max(0, state.gate - damage);
-    state.leaks.push({ wave: state.wave, lane: enemy.lane, kind: enemy.kind, damage });
+    state.leaks.push({ wave: state.wave, lane: enemy.lane, kind: enemy.kind, damage, elapsedTicks: state.elapsedTicks });
     log(state, LANE_NAMES[enemy.lane] + enemyName(enemy) + '入门，山门损失' + damage + '点');
     enemy.hp = 0;
     if (!state.gate) break;

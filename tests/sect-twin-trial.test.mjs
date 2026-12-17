@@ -97,7 +97,7 @@ test('最后一名漏敌只计实际损失的山门耐久，并归入来路', ()
   const leaker = enemy(1, 'shield', gateCell, 0.99);
   const failed = stepBattle({ ...started, gate: 1, enemies: [leaker], spawns: [] });
   assert.equal(failed.phase, 'lost');
-  assert.deepEqual(failed.leaks, [{ wave: 1, lane: 'north', kind: 'shield', damage: 1 }]);
+  assert.deepEqual(failed.leaks, [{ wave: 1, lane: 'north', kind: 'shield', damage: 1, elapsedTicks: 1 }]);
 });
 
 function attack(roles, technique, enemies) {
@@ -139,4 +139,13 @@ test('从宗门再进入试炼会采用新装备变式，局内重试保留开�
   assert.equal(reentered.units[0].disciple.technique, 'sunder');
   const reenteredAgain = createTwinTrialRetry(reentered, [disciple]);
   assert.equal(reenteredAgain.units[0].config.variant, 1);
+});
+
+test('漏敌复盘记录模拟时间且保留实际扣减', () => {
+  let state = startWave(applyFormation(trial('sword'), formation(0)));
+  for (let step = 0; step < 4000 && state.phase === 'battle'; step++) state = stepBattle(state);
+  assert.ok(state.leaks.length > 0);
+  assert.ok(state.leaks.every(leak => Number.isInteger(leak.elapsedTicks) && leak.elapsedTicks > 0));
+  assert.deepEqual(state.leaks.map(leak => leak.elapsedTicks), state.leaks.map(leak => leak.elapsedTicks).sort((a, b) => a - b));
+  assert.equal(state.leaks.reduce((sum, leak) => sum + leak.damage, 0), trial('sword').gate - state.gate);
 });

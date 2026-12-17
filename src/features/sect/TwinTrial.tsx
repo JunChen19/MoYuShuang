@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Flame, RotateCcw, Shield, Swords } from 'lucide-react'
-import type { BattleState } from './combat'
+import { ENEMY_NAMES, STEP_MS, type BattleState } from './combat'
 import { resolveTrialFormation, compareTrialFormations, getTrialOpeningFormation, isAvailableTrialFormation, TRIAL_FORMATION_SLOTS, type Disciple, type TrialFormations, type TrialFormationSlot } from './model'
 import { isTwinTrialClear } from './twin-trial'
 import './twin-trial.css'
@@ -45,7 +45,7 @@ function lostDurability(leaks: BattleState['leaks']) {
 }
 
 export function TwinTrialScores({ report, previous }: { report: BattleState; previous?: BattleState }) {
-  return <div className="sect-twin-lanes sect-twin-scores" aria-label="双路成绩">
+  return <><div className="sect-twin-lanes sect-twin-scores" aria-label="双路成绩">
     {routes.map(({ id, name, Icon }) => {
       const leaks = laneLeaks(report, id)
       const prior = previous ? laneLeaks(previous, id) : undefined
@@ -57,7 +57,22 @@ export function TwinTrialScores({ report, previous }: { report: BattleState; pre
         </div>
       </div>
     })}
-  </div>
+  </div><TwinTrialLeakDetails report={report} /></>
+}
+
+export function TwinTrialLeakDetails({ report }: { report: BattleState }) {
+  if (!report.leaks.length) return null
+  const timed = report.leaks.every(leak => Number.isFinite(leak.elapsedTicks))
+  const leaks = report.leaks.map((leak, index) => ({ ...leak, index })).sort((a, b) =>
+    timed ? (a.elapsedTicks! - b.elapsedTicks! || a.index - b.index) : a.index - b.index)
+  return <details className="sect-trial-details sect-twin-leaks">
+    <summary>漏敌明细 · {leaks.length} 次（优先查看首次）</summary>
+    <p>时间为开战后的战斗模拟秒数，不受倍速影响。旧记录缺失的信息显示未知。</p>
+    <ol>{leaks.map((leak, index) => <li key={leak.index}>
+      <strong>{index === 0 ? (!timed ? '首条记录' : '首次漏敌') : `第 ${index + 1} 次`} · {leak.elapsedTicks === undefined ? '时间未知' : `开战后 ${(leak.elapsedTicks * STEP_MS / 1000).toFixed(1)} 秒`}</strong>
+      <span>{leak.wave === undefined ? '波次未知' : `第 ${leak.wave} 波`} · {ENEMY_NAMES[leak.kind] ?? '敌人类型未知'} · 原来{leak.lane === 'north' ? '北路' : leak.lane === 'south' ? '南路' : leak.lane === 'middle' ? '中路' : '路线未知'} · 山门实际损失 {leak.damage ?? '未知'} 点</span>
+    </li>)}</ol>
+  </details>
 }
 
 export function TwinTrialControls({ busy, onRetryTrial, onExitTrial }: {
