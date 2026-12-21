@@ -17,6 +17,7 @@ import { EncounterReadout } from './EncounterReadout'
 import { StoneWorkshop } from './StoneWorkshop'
 import { DisciplePortrait } from './DisciplePortrait'
 import { VARIANT_EFFECTS } from './SectHall'
+import { getEnemySchedule } from './enemy-schedule'
 import { TRIAL_DEPLOY_LIMIT, TRIAL_STAGE_ID } from './twin-trial'
 import { TwinTrialComparison, TwinTrialControls, TwinTrialFormations, TwinTrialScores, type TwinTrialFormationProps } from './TwinTrial'
 
@@ -301,6 +302,14 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
       <div><h2>{preparing ? '试炼备战' : '无漏试炼'}</h2>
         <p>{preparing ? '北路破盾、南路清群。全宗任选三人，部署和换位免费。' : '歼灭北、南两路敌人，保持零漏防。'}</p>
       </div>
+      {preparing && <details className="sect-enemy-schedule">
+        <summary>查看固定敌潮出场时间表</summary>
+        <p>从开战起按模拟秒数计时，倍速不改变此时间。出场时间不是抵达山门时间，可与漏敌复盘时间对照。</p>
+        {preview ? <ul>{getEnemySchedule(preview).map((group, index) => <li key={index}>
+          <strong>{LANE_NAMES[group.lane]} · {ENEMY_NAMES[group.kind]}</strong>
+          <span>{group.count} 名 · 首次 {group.firstSeconds} 秒 · 末次 {group.lastSeconds} 秒</span>
+        </li>)}</ul> : <p>此旧战局暂无对应敌潮预览，无法显示出场时间表。</p>}
+      </details>}
       <TwinTrialControls busy={busy} onRetryTrial={onRetryTrial} onExitTrial={onExitTrial} />
       {preparing && trialFormations && <TwinTrialFormations {...trialFormations} battle={battle} busy={busy} deployed={deployed} onApply={slot => {
         setUnitId(null)

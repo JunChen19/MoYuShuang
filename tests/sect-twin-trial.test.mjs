@@ -149,3 +149,19 @@ test('漏敌复盘记录模拟时间且保留实际扣减', () => {
   assert.deepEqual(state.leaks.map(leak => leak.elapsedTicks), state.leaks.map(leak => leak.elapsedTicks).sort((a, b) => a - b));
   assert.equal(state.leaks.reduce((sum, leak) => sum + leak.damage, 0), trial('sword').gate - state.gate);
 });
+
+test('出场时间表的数量与首末模拟秒数对应实际开战队列', async () => {
+  const { getEnemySchedule } = await import('../src/features/sect/enemy-schedule.ts');
+  const prepared = applyFormation(trial('sword'), formation(0));
+  const preview = getPreview(prepared);
+  const started = startWave(prepared);
+  const schedule = getEnemySchedule(preview);
+  assert.equal(schedule.reduce((sum, group) => sum + group.count, 0), started.spawns.length);
+  schedule.forEach((group, index) => {
+    const source = preview.groups[index];
+    const expectedTicks = Array.from({ length: source.count }, (_, n) => (source.firstMs + n * source.intervalMs) / 100);
+    expectedTicks.forEach(tick => assert.ok(started.spawns.some(spawn => spawn.tick === tick && spawn.kind === group.kind && spawn.lane === group.lane)));
+    assert.equal(group.firstSeconds, Math.min(...expectedTicks) / 10);
+    assert.equal(group.lastSeconds, Math.max(...expectedTicks) / 10);
+  });
+});

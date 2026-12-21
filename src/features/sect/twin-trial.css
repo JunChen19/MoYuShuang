@@ -106,3 +106,10 @@
 .sect-twin-leaks ol { padding-left: 24px; }
 .sect-twin-leaks li { margin: 10px 0; overflow-wrap: anywhere; }
 .sect-twin-leaks li strong, .sect-twin-leaks li span { display: block; }
+
+.sect-enemy-schedule { grid-column: 1 / -1; min-width: 0; }
+.sect-enemy-schedule summary { cursor: pointer; padding: 10px 0; }
+.sect-enemy-schedule summary:focus-visible { outline: 2px solid #ffe0a0; outline-offset: 3px; }
+.sect-enemy-schedule ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sect-enemy-schedule li { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px; background: #ffffff08; border-radius: 6px; }
+.sect-enemy-schedule li span { overflow-wrap: anywhere; }
