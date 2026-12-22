@@ -299,7 +299,7 @@ function BattleWave({ battle, onChange, selectedId, onSelect, expanded, onZoom, 
       </button>
     </header>
     {trial && <section className="sect-panel sect-twin-summary" aria-label="试炼目标">
-      <div><h2>{preparing ? '试炼备战' : '无漏试炼'}</h2>
+      <div><h2 tabIndex={-1}>{preparing ? '试炼备战' : '无漏试炼'}</h2>
         <p>{preparing ? '北路破盾、南路清群。全宗任选三人，部署和换位免费。' : '歼灭北、南两路敌人，保持零漏防。'}</p>
       </div>
       {preparing && <details className="sect-enemy-schedule">

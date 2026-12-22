@@ -273,7 +273,7 @@ export function SectResult({ report, materials, balance, claimed, drop, busy, on
     return <section className="sect-panel sect-twin-result" data-outcome={cleared ? 'won' : 'lost'}>
       <div className="sect-result-head">
         <div className="sect-seal"><Swords size={26} aria-hidden="true" /></div>
-        <h1>{cleared ? '双路无漏' : '试炼未通过'}</h1>
+        <h1 tabIndex={-1}>{cleared ? '双路无漏' : '试炼未通过'}</h1>
         <p>{TWIN_TRIAL_LABEL} · 守完 {report.completedWaves}/{getStage(TRIAL_STAGE_ID).waveCount} 波 · 山门余 {report.gate} 点耐久</p>
         <p>{cleared ? trialUnlocked ? '破阵式已解锁，可在宗门名册调整装备。' : '首通解锁「破阵式」，宗门全员可装备。' : '歼灭北、南两路敌人并保持零漏防即可通过。'}</p>
       </div>

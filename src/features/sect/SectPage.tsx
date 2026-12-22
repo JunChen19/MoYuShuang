@@ -1,5 +1,5 @@
 import { Swords } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useViewer } from '../../app/viewer'
 import { createBattle, createTwinTrialRetry, type BattleState } from './combat'
 import { BattleHall } from './BattleHall'
@@ -21,20 +21,43 @@ export default function SectPage() {
 function SectSession({ accountId }: { accountId: string | null }) {
   const { save, battle, error, busy, perform, changeBattle } = useSectSession(accountId)
   const [reviewBattleId, setReviewBattleId] = useState<string | null>(null)
+  const trialFocus = useRef<HTMLElement | null>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const phaseFocus = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const origin = phaseFocus.current
+    if (busy || battle?.stageId !== TRIAL_STAGE_ID || !origin || origin.isConnected || document.activeElement !== document.body) return
+    content.current?.querySelector<HTMLElement>('.sect-wave-control:not(:disabled), .sect-twin-summary h2, .sect-twin-result h1')?.focus()
+  }, [busy, battle?.phase, battle?.stageId])
+  useEffect(() => {
+    const origin = trialFocus.current
+    if (busy || !origin) return
+    trialFocus.current = null
+    // A pending write disables its trigger; retry also replaces the entire battle.
+    // Recover only that user action's lost focus, preserving any focus moved elsewhere.
+    if (document.activeElement !== document.body && document.activeElement !== origin) return
+    const target = origin.isConnected && !origin.matches(':disabled') ? origin
+      : content.current?.querySelector<HTMLElement>('.sect-wave-control:not(:disabled), .sect-twin-summary h2, .sect-twin-result h1, .sect-twin-entry button')
+    target?.focus()
+  }, [busy, save?.revision])
+  function trialAction(action: Parameters<typeof perform>[0]) {
+    trialFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    perform(action)
+  }
   if (!save) return <p className="route-loading" role={error ? 'alert' : 'status'}>{error || '正在翻阅宗门名册…'}</p>
   const result = save.lastResult
   const trialId = battle?.stageId === TRIAL_STAGE_ID ? save.battle?.id : undefined
   const trialActions = trialId ? {
-    onRetryTrial: () => perform({ type: 'retryTrial', battleId: trialId, nextBattleId: crypto.randomUUID() }),
-    onExitTrial: () => perform({ type: 'exitTrial', battleId: trialId }),
+    onRetryTrial: () => trialAction({ type: 'retryTrial', battleId: trialId, nextBattleId: crypto.randomUUID() }),
+    onExitTrial: () => trialAction({ type: 'exitTrial', battleId: trialId }),
   } : {}
   const trialFormations = trialId && battle?.phase === 'prepare' ? {
     formations: save.trialFormations,
     roster: save.seats.flatMap(seat => seat.disciple ? [seat.disciple] : []),
     previous: save.lastTrialResult?.report,
-    onSave: (slot: TrialFormationSlot) => perform({ type: 'saveTrialFormation', battleId: trialId, slot }),
-    onApply: (slot: TrialFormationSlot) => perform({ type: 'applyTrialFormation', battleId: trialId, slot }),
-    onRestore: () => perform({ type: 'restoreTrialFormation', battleId: trialId }),
+    onSave: (slot: TrialFormationSlot) => trialAction({ type: 'saveTrialFormation', battleId: trialId, slot }),
+    onApply: (slot: TrialFormationSlot) => trialAction({ type: 'applyTrialFormation', battleId: trialId, slot }),
+    onRestore: () => trialAction({ type: 'restoreTrialFormation', battleId: trialId }),
   } : undefined
   function begin(stageId: StageId) {
     if (!save) return
@@ -53,7 +76,11 @@ function SectSession({ accountId }: { accountId: string | null }) {
     return perform({ type: 'settle', battleId: save.battle.id, won: battle.phase === 'won', completedWaves: battle.completedWaves, report: battle })
   }
 
-  return <div className="sect">
+  return <div className="sect" ref={content} onFocusCapture={event => {
+    if (event.target instanceof HTMLElement && event.target.closest('.sect-battle-stage, .sect-twin-result')) {
+      phaseFocus.current = event.target
+    }
+  }}>
     {error && <p className="sect-warning" role="alert">{error}</p>}
     {battle && (battle.phase === 'won' || battle.phase === 'lost')
       ? <SectResult report={battle} materials={battleMaterials(battle.phase === 'won', battle.completedWaves, battle)}
