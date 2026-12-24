@@ -109,7 +109,10 @@
 ```sh
 npm run build
 npm run test:db
+npm run build -- --base=/MoYuShuang/
 ```
+
+管理员权限回归使用固定昵称，并显式覆盖重名搜索及审计时间相同后的 UUID 排序；保留拒权、分页、角色调整、幂等与审计内容检查，避免随机昵称或时钟精度影响验收。可用 `node --test tests/admin-permissions.test.mjs` 重复定向验证。
 
 发布时先应用 Supabase 数据库迁移并部署 `account` 函数，再推送 `main` 触发 GitHub Pages 工作流。头像和反馈依赖迁移 013、014，榜单周期、权限管理、复核设置和预置管理员昵称依赖迁移 016–019。五子棋依赖迁移 020，钓鱼收藏榜依赖 021，拧螺丝账号奖励和关卡升级依赖 022–025。
 

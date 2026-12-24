@@ -34,6 +34,8 @@ test('管理员用户列表、角色调整及审计', async t => {
       moyu_username: username, moyu_mapping_version: 'v1',
     }, 'test password hash'])
     await scalar('public.account_ensure_profile($1)', [id])
+    // Search fixtures must not depend on the randomly assigned nickname pool.
+    await db.query('update public.profiles set nickname = $1 where id = $2', ['测试_' + username, id])
     return id
   }
   const migrate = name => readFile(new URL(name, migrations), 'utf8').then(sql => db.exec(sql))
@@ -52,6 +54,9 @@ test('管理员用户列表、角色调整及审计', async t => {
   await db.query("update public.profiles set nickname = '海獭评审员' where id = $1", [moderator])
   for (let i = 0; i < 27; i++) await register('user_' + String(i).padStart(2, '0'))
 
+  // A nickname search can legitimately match several accounts.
+  await db.query("update public.profiles set nickname = '海獭碰撞样本' where id = $1", [member])
+
   const setAdmin = (username, previousRole, grant, request = randomUUID(), reason = '权限调整测试') =>
     scalar('public.admin_set_user_admin($1,$2,$3,$4,$5)', [username, previousRole, grant, reason, request])
   const list = (search = null, cursor = null) => scalar('public.admin_users($1,$2)', [search, cursor])
@@ -67,7 +72,9 @@ test('管理员用户列表、角色调整及审计', async t => {
   assert.equal(firstPage.length, 26)
   const nextPage = await list(null, firstPage[24].username)
   assert.equal(nextPage[0].username, firstPage[25].username)
-  const [reviewer] = await list('海獭')
+  const nicknameMatches = await list('海獭')
+  assert.deepEqual(nicknameMatches.map(user => user.username), ['moyu_member', 'moyu_reviewer'])
+  const reviewer = nicknameMatches.find(user => user.username === 'moyu_reviewer')
   assert.deepEqual(Object.keys(reviewer).sort(), ['is_reserved', 'is_self', 'nickname', 'role', 'short_id', 'username'])
   assert.deepEqual(await list(reviewer.short_id.toUpperCase()), [reviewer])
   assert.deepEqual(await list(' MOYU_REVIEWER '), [reviewer])
@@ -87,13 +94,25 @@ test('管理员用户列表、角色调整及审计', async t => {
   await login(promoted)
   assert.deepEqual(await setAdmin('moyu_reviewer', 'moderator', true), { role: 'admin' })
   assert.deepEqual(await setAdmin('moyu_reviewer', 'admin', false), { role: 'moderator' })
+  // Exercise the documented UUID tie-breaker, regardless of clock resolution.
+  await db.exec('reset role')
+  await db.exec(`update private.staff_actions set occurred_at = '2026-12-01T00:00:00Z',
+    id = case
+      when action = 'role.revoke_admin' then '00000000-0000-0000-0000-000000000001'::uuid
+      when target = 'moyu_reviewer' then '00000000-0000-0000-0000-000000000002'::uuid
+      else '00000000-0000-0000-0000-000000000003'::uuid end`)
+  await login(promoted)
   const audit = await scalar("public.admin_audit('role')")
   assert.equal(audit.length, 3)
-  assert.equal(audit[0].action, 'role.revoke_admin')
-  assert.equal(audit[0].target, 'moyu_reviewer')
-  assert.equal(audit[0].reason, '权限调整测试')
-  assert.deepEqual(audit[0].before_state, { role: 'admin' })
-  assert.deepEqual(audit[0].after_state, { role: 'moderator' })
+  assert.deepEqual(audit.map(({ action, target, reason, before_state, after_state }) =>
+    ({ action, target, reason, before_state, after_state })), [
+    { action: 'role.grant_admin', target: 'moyu_member', reason: '权限调整测试',
+      before_state: { role: 'member' }, after_state: { role: 'admin' } },
+    { action: 'role.grant_admin', target: 'moyu_reviewer', reason: '权限调整测试',
+      before_state: { role: 'moderator' }, after_state: { role: 'admin' } },
+    { action: 'role.revoke_admin', target: 'moyu_reviewer', reason: '权限调整测试',
+      before_state: { role: 'admin' }, after_state: { role: 'moderator' } },
+  ])
 
   await login(member)
   assert.deepEqual(await setAdmin('ml1453724', 'admin', false), { role: 'member' })
